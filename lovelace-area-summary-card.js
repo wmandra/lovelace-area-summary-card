@@ -1185,8 +1185,10 @@ class AreaSummaryCardEditor extends HTMLElement {
 
   _computeLabel = (s) => AS_LABELS[s.name] || s.name;
   _computeHelper = (s) => {
-    const h = AS_HELPERS[s.name];
-    const d = s.name.startsWith("glow_") ? AS_GLOW_DEFAULTS[s.name.slice(5)] : AS_DEFAULTS[s.name];
+    /* Expandable groups have no name; Home Assistant asks for their helper too. */
+    const name = typeof s.name === "string" ? s.name : "";
+    const h = AS_HELPERS[name];
+    const d = name.startsWith("glow_") ? AS_GLOW_DEFAULTS[name.slice(5)] : AS_DEFAULTS[name];
     if (h && d !== undefined && d !== "") return `${h} (Default: ${d})`;
     return h;
   };

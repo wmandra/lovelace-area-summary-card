@@ -595,6 +595,11 @@ def run():
         ev = js("window.events9[window.events9.length - 1]")
         check("clearing everything removes occupancy", "occupancy" not in ev, ev)
 
+        # Home Assistant asks for labels and helpers of every schema entry, including nameless expandable groups.
+        res = js("""() => { const ed = window.ed9; const out = []; for (const f of ed.shadowRoot.querySelectorAll('ha-form')) { const walk = (list) => { for (const s of list) { out.push(typeof f.computeLabel(s)); out.push(typeof f.computeHelper(s)); if (s.schema) walk(s.schema); } }; walk(f.schema); } return out.length; }""")
+        check("labels and helpers work for every schema entry, groups included", res > 20, res)
+        check("a glow helper shows its default and the empty ones do not", js("window.ed9.shadowRoot.querySelector('.occform').computeHelper({ name: 'glow_pulse' })").endswith("(Default: 8)") and "Default" not in js("window.ed9.shadowRoot.querySelector('.occform').computeHelper({ name: 'glow_size' })"))
+
         browser.close()
     server.shutdown()
     print()
