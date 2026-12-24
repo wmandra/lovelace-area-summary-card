@@ -94,7 +94,7 @@ below:
 | --- | --- |
 | `entity` | The entity to show. Without `attribute` the line shows the state, formatted the way Home Assistant formats it (translated state, unit). |
 | `attribute` | Show this attribute instead of the state, formatted by Home Assistant. A line whose attribute is missing is hidden. |
-| `label` | Dimmed text before the value, for example `Status`. |
+| `label` | Dimmed text before the value, for example `Status`. `auto` uses the entity's name (its friendly name), so it follows renames. |
 | `prefix`, `suffix` | Text around the value. |
 | `template` | A template for the whole line. Used instead of `entity`. |
 | `icon` | An icon shown before the line, for example `mdi:water-percent`. `auto` uses the entity's own icon (it follows the state). The size follows the text size; the color is `--area-summary-card-icon-color` or the text color. |

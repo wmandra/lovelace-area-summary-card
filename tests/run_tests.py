@@ -160,6 +160,12 @@ def run():
         mh = js(f"(() => {{ const l = {sr}.querySelector('.lines'); const cs = getComputedStyle(l); return [cs.maxHeight, cs.overflowY, l.scrollHeight > l.clientHeight]; }})()")
         check("below_max_height limits and scrolls the lines", mh == ["30px", "auto", True], mh)
 
+        # 6e. label: auto.
+        js("""(() => { window.states['sensor.humidity'].attributes.friendly_name = 'Indoor humidity'; })()""")
+        make({"below": [{"entity": "sensor.humidity", "label": "auto"}, {"entity": "sensor.nope", "label": "auto"}], "chips": []})
+        labs = js(f"[...{sr}.querySelectorAll('.line')].map(l => [l.querySelector('.label').textContent, l.querySelector('.label').hidden])")
+        check("label auto uses the friendly name", labs[0] == ["Indoor humidity", False] and labs[1][1] is True, labs)
+
         # 7. Lines follow state changes.
         make({"below": [{"entity": "sensor.humidity"}]})
         js("""(() => { window.states['sensor.humidity'] = { state: '61', attributes: { unit_of_measurement: '%' } };

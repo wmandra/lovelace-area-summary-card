@@ -502,9 +502,14 @@ class AreaSummaryCard extends HTMLElement {
     const text = body === "" ? "" : `${def.prefix || ""}${body}${def.suffix || ""}`;
     value.textContent = text;
     value.classList.toggle("error", v.error);
-    label.textContent = def.label || "";
-    label.hidden = !def.label;
-    el.hidden = text === "" && !def.label;
+    let labelText = def.label || "";
+    if (def.label === "auto") {
+      const st = def.entity && this._hass && this._hass.states && this._hass.states[def.entity];
+      labelText = st && st.attributes && st.attributes.friendly_name ? String(st.attributes.friendly_name) : "";
+    }
+    label.textContent = labelText;
+    label.hidden = !labelText;
+    el.hidden = text === "" && !labelText;
   }
 }
 
