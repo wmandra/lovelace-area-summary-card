@@ -33,7 +33,7 @@ const AS_RENAMED = {
 };
 
 /* occupancy.options defaults: a warm glow that breathes slowly behind the name while the room is occupied. */
-const AS_GLOW_DEFAULTS = { color: "#ffc45a", strength: 30, pulse: 8, edge: "medium", size: "", style: "" };
+const AS_GLOW_DEFAULTS = { color: "var(--state-binary_sensor-active-color, #ffc45a)", strength: 30, pulse: 8, edge: "medium", size: "", style: "" };
 const AS_GLOW_EDGES = { soft: 100, medium: 45, crisp: 12 };
 
 const AS_ALIGN = ["left", "center", "right"];
@@ -690,7 +690,7 @@ const AS_HELPERS = {
   for_each: "Needs an attribute that holds a list. Write the row with {Field} names from each item, for example {Event}: {Headline} ({value} for a plain list).",
   empty: "Shown when the list has no items.",
   occupancy_entity: "The glow pulses behind the name while any of these is on. Leave empty for no glow.",
-  glow_color: "Any CSS color, for example #ffc45a or var(--primary-color).",
+  glow_color: "Any CSS color, for example green, #ffc45a or var(--primary-color). The default is your theme's active color for binary sensors.",
   glow_strength: "How bright the glow is, in percent.",
   glow_pulse: "Seconds for one full pulse.",
   glow_edge: "How soft the edge of the glow is.",
@@ -720,7 +720,6 @@ class AreaSummaryLineList extends HTMLElement {
     this._json = null;
     this._built = false;
     this._area = "";
-    this._onlyArea = true;
   }
 
   /* The card's area: the add picker can list only the entities that belong to it. */
@@ -740,19 +739,24 @@ class AreaSummaryLineList extends HTMLElement {
   }
 
   _applyFilter() {
-    const on = !!this._area && this._onlyArea;
-    const row = this.shadowRoot.querySelector(".onlyarea");
-    if (row) {
-      row.hidden = !this._area;
-      const sw = row.querySelector("ha-switch");
-      if (sw) sw.checked = this._onlyArea;
+    /* The add picker lists only the entities of the card's area (none of this applies without an area). For
+       anything else, put the entity in the YAML. The occupancy list also lists only occupancy sensors. */
+    this._addPicker.entityFilter = this._area ? (stateObj) => this._inArea(stateObj && stateObj.entity_id ? stateObj.entity_id : stateObj) : undefined;
+    if (this._kind === "occupancy") {
+      this._addPicker.includeDomains = ["binary_sensor"];
+      this._addPicker.includeDeviceClasses = ["occupancy"];
+    } else {
+      this._addPicker.includeDomains = undefined;
+      this._addPicker.includeDeviceClasses = undefined;
     }
-    this._addPicker.entityFilter = on ? (stateObj) => this._inArea(stateObj && stateObj.entity_id ? stateObj.entity_id : stateObj) : undefined;
   }
 
   set kind(kind) {
     this._kind = kind;
-    if (this._built) this._head();
+    if (this._built) {
+      this._head();
+      this._applyFilter();
+    }
   }
 
   set hass(hass) {
@@ -801,7 +805,6 @@ class AreaSummaryLineList extends HTMLElement {
         <div class="title"></div>
         <ha-sortable handle-selector=".handle"><div class="list"></div></ha-sortable>
         <div class="add"></div>
-        <ha-formfield class="onlyarea" label="Only entities in this area" hidden><ha-switch checked></ha-switch></ha-formfield>
       </div>
       <div class="subview" hidden>
         <div class="subhead">
@@ -823,16 +826,12 @@ class AreaSummaryLineList extends HTMLElement {
     this._addPicker.addEventListener("value-changed", (ev) => this._added(ev));
     if (this._hass) this._addPicker.hass = this._hass;
     q(".add").appendChild(this._addPicker);
-    q(".onlyarea ha-switch").addEventListener("change", (ev) => {
-      this._onlyArea = !!ev.target.checked;
-      this._applyFilter();
-    });
     this._head();
     this._applyFilter();
   }
 
   _head() {
-    this.shadowRoot.querySelector(".title").textContent = this._isStatus ? "Status lines" : "Individual sensor entities";
+    this.shadowRoot.querySelector(".title").textContent = this._isStatus ? "Status lines" : this._kind === "occupancy" ? "Occupancy sensors" : "Individual sensor entities";
     this.shadowRoot.querySelector(".subtitle").textContent = this._isStatus ? "Status line editor" : "Sensor editor";
   }
 
@@ -873,7 +872,8 @@ class AreaSummaryLineList extends HTMLElement {
       ed.title = "Edit";
       ed.innerHTML = '<ha-icon icon="mdi:pencil"></ha-icon>';
       ed.addEventListener("click", () => this._edit(i));
-      row.append(rm, ed);
+      if (this._kind === "occupancy") row.append(rm);
+      else row.append(rm, ed);
       const wrap = document.createElement("div");
       wrap.className = "item";
       wrap.appendChild(row);
@@ -1009,7 +1009,7 @@ class AreaSummaryLineList extends HTMLElement {
     ev.stopPropagation();
     const value = ev.detail && ev.detail.value;
     if (!value) return;
-    this._emit(this._lines.concat([{ entity: value }]));
+    this._emit(this._lines.concat([this._kind === "occupancy" ? value : { entity: value }]));
     this._renderList();
   }
 
@@ -1125,7 +1125,6 @@ class AreaSummaryCardEditor extends HTMLElement {
 
   _occupancySchema() {
     return [
-      { name: "occupancy_entity", selector: { entity: { multiple: true } } },
       {
         type: "expandable",
         title: "Appearance",
@@ -1228,6 +1227,8 @@ class AreaSummaryCardEditor extends HTMLElement {
         <ha-form class="statusform"></ha-form>
       </div>
       <div class="pane occupancy-pane" hidden>
+        <div class="help">The glow pulses behind the name while any of these is on. Leave empty for no glow.</div>
+        <area-summary-line-list class="occlist"></area-summary-line-list>
         <ha-form class="occform"></ha-form>
       </div>
       <div class="pane heading-pane" hidden>
@@ -1272,7 +1273,9 @@ class AreaSummaryCardEditor extends HTMLElement {
     this._statusList = q(".statuslist");
     this._sensorList.kind = "sensors";
     this._statusList.kind = "status";
-    for (const [el, key] of [[this._sensorList, "sensors"], [this._statusList, "status"]]) {
+    this._occList = q(".occlist");
+    this._occList.kind = "occupancy";
+    for (const [el, key] of [[this._sensorList, "sensors"], [this._statusList, "status"], [this._occList, "occupancy"]]) {
       if (this._hass) el.hass = this._hass;
       el.addEventListener("lines-changed", (ev) => {
         ev.stopPropagation();
@@ -1333,26 +1336,32 @@ class AreaSummaryCardEditor extends HTMLElement {
     return typeof entry === "string" ? { entity: entry } : { ...entry };
   }
 
-  _refresh() {
-    this._mainForm.data = this._optionData(AS_MAIN_KEYS);
-    this._sensorsForm.data = this._optionData(AS_SENSOR_KEYS);
-    this._statusForm.data = this._optionData(AS_STATUS_KEYS);
-    this._headForm.data = this._optionData(AS_HEAD_KEYS);
-    this._occForm.data = this._occupancyData();
+  _refresh(source) {
+    if (source !== this._mainForm) this._mainForm.data = this._optionData(AS_MAIN_KEYS);
+    if (source !== this._sensorsForm) this._sensorsForm.data = this._optionData(AS_SENSOR_KEYS);
+    if (source !== this._statusForm) this._statusForm.data = this._optionData(AS_STATUS_KEYS);
+    if (source !== this._headForm) this._headForm.data = this._optionData(AS_HEAD_KEYS);
+    if (source !== this._occForm) this._occForm.data = this._occupancyData();
     this._sensorList.area = this._config.area || "";
     this._statusList.area = this._config.area || "";
+    this._occList.area = this._config.area || "";
+    this._occList.lines = this._occEntities();
     this._sensorList.lines = this._sensors();
     this._statusList.lines = this._status();
     this._renderHeading();
     this._showTab();
   }
 
-  /* occupancy: { entity, options } is shown to the form as flat occupancy_entity and glow_* fields. */
+  _occEntities() {
+    const occ = asIsObject(this._config.occupancy) ? this._config.occupancy : {};
+    return Array.isArray(occ.entity) ? occ.entity : occ.entity ? [occ.entity] : [];
+  }
+
+  /* occupancy: { entity, options } is shown to the form as flat glow_* fields; the sensors are the list. */
   _occupancyData() {
     const occ = asIsObject(this._config.occupancy) ? this._config.occupancy : {};
     const opts = asIsObject(occ.options) ? occ.options : {};
-    const ent = Array.isArray(occ.entity) ? occ.entity : occ.entity ? [occ.entity] : [];
-    const data = { occupancy_entity: ent };
+    const data = {};
     for (const k of Object.keys(AS_GLOW_DEFAULTS)) data[`glow_${k}`] = opts[k] !== undefined && opts[k] !== null ? opts[k] : AS_GLOW_DEFAULTS[k];
     return data;
   }
@@ -1362,21 +1371,25 @@ class AreaSummaryCardEditor extends HTMLElement {
     const value = ev.detail && ev.detail.value;
     if (!value) return;
     const out = { ...this._config };
-    const ent = (Array.isArray(value.occupancy_entity) ? value.occupancy_entity : value.occupancy_entity ? [value.occupancy_entity] : []).filter(Boolean);
+    const ent = this._occEntities();
     const options = {};
     for (const k of Object.keys(AS_GLOW_DEFAULTS)) {
       const v = value[`glow_${k}`];
       if (v === undefined || v === null || v === "" || String(v) === String(AS_GLOW_DEFAULTS[k])) continue;
       options[k] = v;
     }
-    /* Options are kept while no sensor is chosen yet, so changing them first is not lost. */
+    this._setOccupancy(out, ent, options);
+    this._fire(out, ev.currentTarget || this._occForm, value);
+  }
+
+  /* Options are kept while no sensor is chosen yet, so changing them first is not lost. */
+  _setOccupancy(out, ent, options) {
     if (!ent.length && !Object.keys(options).length) delete out.occupancy;
     else {
       out.occupancy = {};
       if (ent.length) out.occupancy.entity = ent.length === 1 ? ent[0] : ent;
       if (Object.keys(options).length) out.occupancy.options = options;
     }
-    this._fire(out);
   }
 
   _status() {
@@ -1386,6 +1399,13 @@ class AreaSummaryCardEditor extends HTMLElement {
   }
 
   _listChanged(key, lines) {
+    if (key === "occupancy") {
+      const out = { ...this._config };
+      const occ = asIsObject(out.occupancy) ? out.occupancy : {};
+      this._setOccupancy(out, lines.filter((e) => typeof e === "string" && e), asIsObject(occ.options) ? occ.options : {});
+      this._fire(out);
+      return;
+    }
     const out = { ...this._config };
     if (lines.length) out[key] = lines;
     else delete out[key];
@@ -1411,7 +1431,7 @@ class AreaSummaryCardEditor extends HTMLElement {
       if ((key === "tap_action" || key === "sensor_tap_action") && v.action === "none" && Object.keys(v).length === 1) continue;
       out[key] = v;
     }
-    this._fire(out);
+    this._fire(out, ev.currentTarget || null, value);
   }
 
   /* The heading card: Home Assistant's card editor, or a card picker when none is set. */
@@ -1517,10 +1537,13 @@ class AreaSummaryCardEditor extends HTMLElement {
     this._lovelace = lovelace;
   }
 
-  _fire(out) {
+  /* source is the form the change came from: it keeps what was typed (an empty field stays empty instead of
+     snapping back to its default while you are still typing), the others are refreshed. */
+  _fire(out, source, typed) {
     this._config = out;
     this.dispatchEvent(new CustomEvent("config-changed", { detail: { config: out }, bubbles: true, composed: true }));
-    this._refresh();
+    this._refresh(source);
+    if (source && typed) source.data = typed;
   }
 }
 

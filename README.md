@@ -99,7 +99,7 @@ A soft glow pulses behind the name while the room is occupied.
 occupancy:
   entity: binary_sensor.kitchen_occupancy   # one entity, or a list: the glow runs while any is "on"
   options:                                  # all optional
-    color: "#ffc45a"                        # any CSS color
+    color: green                            # any CSS color, default is your theme's active color
     strength: 30                            # percent, 0 to 100
     pulse: 8                                # seconds per cycle
     edge: medium                            # soft, medium or crisp
@@ -109,7 +109,7 @@ occupancy:
 
 | Option | Default | |
 | --- | --- | --- |
-| `color` | `#ffc45a` | Any CSS color, for example `var(--primary-color)`. A theme can also set `--area-summary-card-glow-color`. |
+| `color` | `var(--state-binary_sensor-active-color)` (amber if the theme has none) | Any CSS color, for example `green`, `#ffc45a` or `var(--primary-color)`. A theme can also set `--area-summary-card-glow-color`. |
 | `strength` | `30` | How bright the glow is, in percent. A theme can also set `--area-summary-card-glow-strength` (for example `30%`). |
 | `pulse` | `8` | Seconds for one full pulse. |
 | `edge` | `medium` | How soft the edge is: `soft` fades from the centre, `crisp` stays solid almost to the edge. |
@@ -180,9 +180,9 @@ MIT
 The visual editor has five tabs: Main, Sensors, Heading, Status and Occupancy.
 
 - **Main:** the area, then collapsible Content (name, icon), Features (`show_sensors`), Appearance (alignment, vertical alignment, name size, line height) and Interactions (tap action).
-- **Sensors:** each sensor is its own row: an entity picker, a drag handle to reorder, an X to remove and a pencil that opens that sensor's own editor with a back button (entity, icon or the entity's own icon, label, attribute, before and after the value, template, and a collapsible Interactions with the tap action; a code switch shows the sensor as YAML). The picker that adds a sensor lists only the entities of the card's area (an entity's own area, or else its device's) while the card has an area, with a switch under it to list everything, for a sensor from elsewhere such as an outdoor light level. The Status tab works the same way. Below the list are collapsible Appearance (sensor size and width) and Interactions (the tap action for all sensors).
+- **Sensors:** each sensor is its own row: an entity picker, a drag handle to reorder, an X to remove and a pencil that opens that sensor's own editor with a back button (entity, icon or the entity's own icon, label, attribute, before and after the value, template, and a collapsible Interactions with the tap action; a code switch shows the sensor as YAML). While the card has an area, the picker that adds a sensor lists only the entities of that area (an entity's own area, or else its device's); to use an entity from elsewhere, such as an outdoor light level, put it in the YAML. The Status tab works the same way. Below the list are collapsible Appearance (sensor size and width) and Interactions (the tap action for all sensors).
 - **Heading:** the `heading_card`, chosen with the card picker and edited with the card's own visual editor (with a code switch and a delete button), and a collapsible Appearance with its width.
 - **Status:** the status lines, as rows with the same per-row editor plus the repeat-for-each-item fields (`for_each` and `empty`), and a collapsible Appearance with the size and maximum height.
-- **Occupancy:** the occupancy sensors (one or several), and a collapsible Appearance with the glow color, strength, pulse length, edge, size and style.
+- **Occupancy:** the occupancy sensors (one or several; the picker lists only binary sensors with device class occupancy, in the card's area), and a collapsible Appearance with the glow color, strength, pulse length, edge, size and style.
 
 The Sensors and Heading tabs are always there and both can be set up; `show_sensors` only decides which one is shown, and the other tab says it is not shown right now.

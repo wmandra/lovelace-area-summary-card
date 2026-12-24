@@ -13,6 +13,7 @@ from playwright.sync_api import sync_playwright
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 failures = []
+DEFAULT_COLOR = "var(--state-binary_sensor-active-color, #ffc45a)"
 
 
 def serve():
@@ -485,11 +486,9 @@ def run():
         s7 = "window.ed7.shadowRoot.querySelector('.sensorlist').shadowRoot"
         res = js(f"(() => {{ const f = {s7}.querySelector('.add ha-entity-picker').entityFilter; return f ? ['sensor.a', 'sensor.b', 'sensor.c', 'sensor.d', 'sensor.e'].map(id => f({{ entity_id: id }})) : null; }})()")
         check("the add picker lists only entities in the card's area (own area, else the device's)", res == [True, True, True, False, False], res)
-        check("the switch is shown when the card has an area", js(f"!{s7}.querySelector('.onlyarea').hidden"))
-        js(f"(() => {{ const sw = {s7}.querySelector('.onlyarea ha-switch'); sw.checked = false; sw.dispatchEvent(new Event('change')); }})()")
-        check("turning the switch off lists every entity", js(f"{s7}.querySelector('.add ha-entity-picker').entityFilter") is None)
+        check("there is no switch for the filter", js(f"{s7}.querySelector('.onlyarea')") is None)
         s8 = "window.ed8.shadowRoot.querySelector('.sensorlist').shadowRoot"
-        check("without an area there is no filter and no switch", js(f"{s8}.querySelector('.add ha-entity-picker').entityFilter") is None and js(f"{s8}.querySelector('.onlyarea').hidden"))
+        check("without an area there is no filter", js(f"{s8}.querySelector('.add ha-entity-picker').entityFilter") is None)
 
         # Status: the lines below the name, with the same row editor.
         js("""() => { const ed = document.createElement('area-summary-card-editor'); ed.setConfig({ type: 'custom:area-summary-card', status: ['sensor.humidity', { entity: 'sensor.nws_alerts', attribute: 'Alerts', for_each: '{Event}', empty: 'None' }] }); document.body.appendChild(ed); window.ed5 = ed; window.events5 = []; ed.addEventListener('config-changed', (e) => window.events5.push(e.detail.config)); }""")
@@ -555,7 +554,7 @@ def run():
         check("the glow sits behind the name", glow("+getComputedStyle(g).zIndex") == -1)
         check("the glow is not clipped, so it fades out into the page", js("getComputedStyle(document.querySelector('area-summary-card')).overflow") == "visible")
         gradient = glow("getComputedStyle(g).backgroundImage")
-        check("the default glow is amber at 30% with a medium edge", "radial-gradient" in gradient and "55%" in gradient.replace("55.0", "55"), gradient)
+        check("the default glow is 30% with a medium edge", "radial-gradient" in gradient and "55%" in gradient.replace("55.0", "55"), gradient)
         make({"name": "Kitchen", "occupancy": {"entity": ["binary_sensor.k_occ", "binary_sensor.k_occ2"], "options": {"pulse": 4, "strength": 60, "edge": "crisp", "color": "rgb(10, 20, 30)"}}})
         check("any of several sensors starts the glow", glow("g.classList.contains('on')"))
         check("pulse is set from options", glow("getComputedStyle(g).animationDuration") == "4s")
@@ -580,20 +579,38 @@ def run():
         js("""() => { const ed = document.createElement('area-summary-card-editor'); ed.setConfig({ type: 'custom:area-summary-card', occupancy: { entity: 'binary_sensor.k_occ', options: { pulse: 4 } } }); document.body.appendChild(ed); window.ed9 = ed; window.events9 = []; ed.addEventListener('config-changed', (e) => window.events9.push(e.detail.config)); }""")
         s9 = "window.ed9.shadowRoot"
         od = js(f"{s9}.querySelector('.occform').data")
-        check("the Occupancy tab shows the saved values and defaults", od == {"occupancy_entity": ["binary_sensor.k_occ"], "glow_color": "#ffc45a", "glow_strength": 30, "glow_pulse": 4, "glow_edge": "medium", "glow_size": "", "glow_style": ""}, od)
+        check("the Occupancy form shows the saved values and defaults", od == {"glow_color": DEFAULT_COLOR, "glow_strength": 30, "glow_pulse": 4, "glow_edge": "medium", "glow_size": "", "glow_style": ""}, od)
+        check("the default color is the theme's active color for binary sensors", "--state-binary_sensor-active-color" in DEFAULT_COLOR)
         os_ = js(f"{s9}.querySelector('.occform').schema.map(g => g.title || g.name)")
-        check("the Occupancy tab has the sensor, then Appearance", os_ == ["occupancy_entity", "Appearance"], os_)
+        check("the Occupancy form is just the Appearance group", os_ == ["Appearance"], os_)
+        check("the sensors are a titled list", js(f"{s9}.querySelector('.occlist')._lines") == ["binary_sensor.k_occ"] and js(f"{s9}.querySelector('.occlist').shadowRoot.querySelector('.title').textContent") == "Occupancy sensors")
         js(f"{s9}.querySelector('.tab.occupancy').click()")
         check("the Occupancy tab opens its pane", js(f"!{s9}.querySelector('.occupancy-pane').hidden && {s9}.querySelector('.main-pane').hidden"))
-        js(f"{s9}.querySelector('.occform').dispatchEvent(new CustomEvent('value-changed', {{ detail: {{ value: {{ occupancy_entity: ['binary_sensor.k_occ', 'binary_sensor.k_occ2'], glow_color: '#ffc45a', glow_strength: 30, glow_pulse: 8, glow_edge: 'crisp', glow_size: '', glow_style: '' }} }} }}))")
+        ol = f"{s9}.querySelector('.occlist').shadowRoot"
+        check("an occupancy row has no edit button", js(f"!!{ol}.querySelector('.row .remove') && !{ol}.querySelector('.row .edit')"))
+        ap = f"{ol}.querySelector('.add ha-entity-picker')"
+        check("the add picker lists only binary sensors of device class occupancy", js(f"{ap}.includeDomains") == ["binary_sensor"] and js(f"{ap}.includeDeviceClasses") == ["occupancy"])
+        js(f"{ap}.dispatchEvent(new CustomEvent('value-changed', {{ detail: {{ value: 'binary_sensor.k_occ2' }} }}))")
         ev = js("window.events9[window.events9.length - 1]")
-        check("two sensors save as a list, and only non-default options", ev["occupancy"] == {"entity": ["binary_sensor.k_occ", "binary_sensor.k_occ2"], "options": {"edge": "crisp"}}, ev)
-        js(f"{s9}.querySelector('.occform').dispatchEvent(new CustomEvent('value-changed', {{ detail: {{ value: {{ occupancy_entity: ['binary_sensor.k_occ'], glow_color: '#ffc45a', glow_strength: 30, glow_pulse: 8, glow_edge: 'medium', glow_size: '', glow_style: '' }} }} }}))")
+        check("adding a second sensor makes a list and keeps the options", ev["occupancy"] == {"entity": ["binary_sensor.k_occ", "binary_sensor.k_occ2"], "options": {"pulse": 4}}, ev)
+        js(f"{ol}.querySelectorAll('.row .remove')[1].click()")
         ev = js("window.events9[window.events9.length - 1]")
-        check("one sensor with default options is just the entity", ev["occupancy"] == {"entity": "binary_sensor.k_occ"}, ev)
-        js(f"{s9}.querySelector('.occform').dispatchEvent(new CustomEvent('value-changed', {{ detail: {{ value: {{ occupancy_entity: [], glow_color: '#ffc45a', glow_strength: 30, glow_pulse: 8, glow_edge: 'medium', glow_size: '', glow_style: '' }} }} }}))")
+        check("removing back to one sensor makes it a single entity", ev["occupancy"] == {"entity": "binary_sensor.k_occ", "options": {"pulse": 4}}, ev)
+        js(f"{s9}.querySelector('.occform').dispatchEvent(new CustomEvent('value-changed', {{ detail: {{ value: {{ glow_color: 'green', glow_strength: 30, glow_pulse: 8, glow_edge: 'crisp', glow_size: '', glow_style: '' }} }} }}))")
+        ev = js("window.events9[window.events9.length - 1]")
+        check("the form saves only non-default options and keeps the sensor", ev["occupancy"] == {"entity": "binary_sensor.k_occ", "options": {"color": "green", "edge": "crisp"}}, ev)
+        # Typing: an emptied field stays empty instead of snapping back to its default.
+        js(f"{s9}.querySelector('.occform').dispatchEvent(new CustomEvent('value-changed', {{ detail: {{ value: {{ glow_color: '', glow_strength: 30, glow_pulse: 8, glow_edge: 'crisp', glow_size: '', glow_style: '' }} }} }}))")
+        check("an emptied field is not refilled with its default while typing", js(f"{s9}.querySelector('.occform').data.glow_color") == "")
+        ev = js("window.events9[window.events9.length - 1]")
+        check("and the empty option is dropped from the config", ev["occupancy"] == {"entity": "binary_sensor.k_occ", "options": {"edge": "crisp"}}, ev)
+        js(f"{ol}.querySelectorAll('.row .remove')[0].click()")
+        js(f"{s9}.querySelector('.occform').dispatchEvent(new CustomEvent('value-changed', {{ detail: {{ value: {{ glow_color: '', glow_strength: 30, glow_pulse: 8, glow_edge: 'medium', glow_size: '', glow_style: '' }} }} }}))")
         ev = js("window.events9[window.events9.length - 1]")
         check("clearing everything removes occupancy", "occupancy" not in ev, ev)
+        # The same for another form: clearing the Main tab's name does not refill it.
+        js(f"{s9}.querySelector('.mainform').dispatchEvent(new CustomEvent('value-changed', {{ detail: {{ value: {{ name: 'ab', align: 'left', vertical_align: 'top', name_size: '', line_height: '1.1' }} }} }}))")
+        check("an emptied Main field stays empty while typing", js(f"{s9}.querySelector('.mainform').data.name_size") == "")
 
         # Home Assistant asks for labels and helpers of every schema entry, including nameless expandable groups.
         res = js("""() => { const ed = window.ed9; const out = []; for (const f of ed.shadowRoot.querySelectorAll('ha-form')) { const walk = (list) => { for (const s of list) { out.push(typeof f.computeLabel(s)); out.push(typeof f.computeHelper(s)); if (s.schema) walk(s.schema); } }; walk(f.schema); } return out.length; }""")
