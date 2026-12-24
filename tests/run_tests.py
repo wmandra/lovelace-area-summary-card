@@ -213,6 +213,35 @@ def run():
         st = js(f"{sr}.querySelectorAll('.icon')[1].stateObj.state")
         check("the state icon gets the state object", st == "61", st)
 
+        # 10e. Chips above the name.
+        make({"name": "Hi", "chips": [
+            {"entity": "sensor.humidity", "icon": "mdi:water-percent"},
+            {"entity": "sensor.alarm", "icon": "auto", "label": "Alarm"},
+            {"template": "{{ 1 }} lx", "tap_action": {"action": "navigate", "navigation_path": "energy"}},
+            "sensor.humidity",
+        ]})
+        chips = js(f"[...{sr}.querySelectorAll('.chip')].map(c => [c.querySelector('.label').textContent, c.querySelector('.value').textContent, c.hidden, !!c.querySelector('.icon')])")
+        check("chips show formatted values", chips[0] == ["", "61 %", False, True] and chips[3][1] == "61 %", chips)
+        check("a chip can have a label and the entity's icon", chips[1] == ["Alarm", "disarmed", False, True], chips)
+        check("chips are shown in a row above the name", hidden(".chips") is False and js(f"{sr}.querySelector('.chips').nextElementSibling.className") == "name")
+        check("a template chip subscribes", js("window.subs.length") == 1 and js("window.subs[0].msg.template") == "{{ 1 }} lx", js("window.subs.length"))
+        js("window.push(0, '1 lx')")
+        check("a template chip shows its result", js(f"{sr}.querySelectorAll('.chip')[2].querySelector('.value').textContent") == "1 lx")
+        js(f"{sr}.querySelectorAll('.chip')[2].click()")
+        acts = js("window.actions")
+        check("a chip can run an action", len(acts) == 1 and acts[0]["config"]["tap_action"]["navigation_path"] == "energy", acts)
+        row = js(f"getComputedStyle({sr}.querySelector('.chips')).flexDirection")
+        check("chips sit in a row", row == "row", row)
+        check("default chip size is 14px", js(f"getComputedStyle({sr}.querySelector('.chip')).fontSize") == "14px")
+        make({"name": "Hi", "chips": ["sensor.humidity"], "chip_size": 20})
+        check("chip_size applies", js(f"getComputedStyle({sr}.querySelector('.chip')).fontSize") == "20px")
+        make({"name": "Hi", "chips": ["sensor.humidity"], "align": "center"})
+        check("chips follow the alignment", js(f"getComputedStyle({sr}.querySelector('.chips')).justifyContent") == "center")
+        make({"name": "Hi"})
+        check("no chips, no chip row", hidden(".chips") is True)
+        make({"name": "Hi", "chips": ["sensor.nope"]})
+        check("a missing chip entity is named", js(f"{sr}.querySelector('.chip .value').textContent") == "sensor.nope not found")
+
         # 11. Config checks.
         def rejects(config):
             return js("""(c) => { try { document.createElement('area-summary-card').setConfig(c); return false; } catch (e) { return true; } }""", config)
@@ -222,6 +251,9 @@ def run():
         check("a line needs an entity or a template", rejects({"below": [{"label": "x"}]}))
         check("a line must be a string or mapping", rejects({"below": [3]}))
         check("align is checked", rejects({"align": "middle"}))
+        check("above and chips together are rejected", rejects({"above": {"type": "custom:stub-weather"}, "chips": ["sensor.humidity"]}))
+        check("an empty chips list with above is fine", not rejects({"above": {"type": "custom:stub-weather"}, "chips": []}))
+        check("a chip needs an entity or a template", rejects({"chips": [{"icon": "mdi:x"}]}))
         check("vertical_align is checked", rejects({"vertical_align": "middle"}))
         check("above_width must be a length", rejects({"above_width": {}}))
         check("a single mapping for below is accepted", not rejects({"below": {"entity": "sensor.humidity"}}))
@@ -243,10 +275,10 @@ def run():
           document.body.appendChild(ed);
         }""")
         d = js("window.ed._form.data")
-        check("editor shows defaults for unset options", d["align"] == "left" and d["vertical_align"] == "top" and d["name_size"] == "60px" and d["below_size"] == "18px" and d["line_height"] == "1.1", d)
+        check("editor shows defaults for unset options", d["align"] == "left" and d["vertical_align"] == "top" and d["name_size"] == "60px" and d["below_size"] == "18px" and d["chip_size"] == "14px" and d["line_height"] == "1.1", d)
         check("editor shows the saved name", d["name"] == "Hi", d)
         names = js("window.ed._form.schema.map(s => s.name)")
-        check("editor offers the options", names == ["area", "name", "align", "vertical_align", "above_width", "name_size", "below_size", "line_height", "tap_action"], names)
+        check("editor offers the options", names == ["area", "name", "align", "vertical_align", "above_width", "name_size", "below_size", "chip_size", "line_height", "tap_action"], names)
         js("window.ed._form.dispatchEvent(new CustomEvent('value-changed', { detail: { value: { ...window.ed._form.data, align: 'center', name_size: '60px', name: 'Hello' } } }))")
         ev = js("window.events[window.events.length - 1]")
         check("editor saves only changed values and keeps above and below", ev.get("align") == "center" and ev.get("name") == "Hello" and "name_size" not in ev and ev["above"] == {"type": "weather-forecast"} and ev["below"] == [{"entity": "sensor.humidity"}], ev)
@@ -256,6 +288,13 @@ def run():
         n = js("window.events.length")
         js("window.ed._yamls.above.dispatchEvent(new CustomEvent('value-changed', { detail: { isValid: true, value: { entity: 'x' } } }))")
         check("editor ignores an above card without a type", js("window.events.length") == n and "type" in js("window.ed.shadowRoot.querySelector('#above-error').textContent") , js("window.ed.shadowRoot.querySelector('#above-error').textContent"))
+        js("window.ed._yamls.chips.dispatchEvent(new CustomEvent('value-changed', { detail: { isValid: true, value: [{ entity: 'sensor.humidity' }] } }))")
+        ev = js("window.events[window.events.length - 1]")
+        check("setting chips clears the above card", ev["chips"] == [{"entity": "sensor.humidity"}] and "above" not in ev, ev)
+        js("window.ed._yamls.above.dispatchEvent(new CustomEvent('value-changed', { detail: { isValid: true, value: { type: 'weather-forecast' } } }))")
+        ev = js("window.events[window.events.length - 1]")
+        check("setting the above card clears the chips", ev["above"] == {"type": "weather-forecast"} and "chips" not in ev, ev)
+        n = js("window.events.length")
         js("window.ed._yamls.above.dispatchEvent(new CustomEvent('value-changed', { detail: { isValid: true, value: null } }))")
         ev = js("window.events[window.events.length - 1]")
         check("clearing the above card removes it", "above" not in ev, ev)

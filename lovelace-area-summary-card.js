@@ -17,6 +17,7 @@ const AS_DEFAULTS = {
   vertical_align: "top",
   name_size: "60px",
   below_size: "18px",
+  chip_size: "14px",
   line_height: "1.1",
 };
 
@@ -46,6 +47,20 @@ function asLength(value) {
   return s || null;
 }
 
+function asNormalizeLines(list, key) {
+  let lines = list;
+  if (lines === undefined || lines === null) lines = [];
+  else if (!Array.isArray(lines)) lines = [lines];
+  return lines.map((line, i) => {
+    if (typeof line === "string") return { entity: line };
+    if (!asIsObject(line)) throw new Error(`'${key}' entry ${i + 1} must be an entity id or a mapping`);
+    if (!line.entity && !line.template) {
+      throw new Error(`'${key}' entry ${i + 1} needs an 'entity' or a 'template'`);
+    }
+    return { ...line };
+  });
+}
+
 function asNormalize(config) {
   if (!asIsObject(config)) throw new Error("Invalid configuration");
   const out = { ...AS_DEFAULTS, ...config };
@@ -56,17 +71,11 @@ function asNormalize(config) {
   } else {
     delete out.above;
   }
-  let below = out.below;
-  if (below === undefined || below === null) below = [];
-  else if (!Array.isArray(below)) below = [below];
-  out.below = below.map((line, i) => {
-    if (typeof line === "string") return { entity: line };
-    if (!asIsObject(line)) throw new Error(`'below' line ${i + 1} must be an entity id or a mapping`);
-    if (!line.entity && !line.template) {
-      throw new Error(`'below' line ${i + 1} needs an 'entity' or a 'template'`);
-    }
-    return { ...line };
-  });
+  out.below = asNormalizeLines(out.below, "below");
+  out.chips = asNormalizeLines(out.chips, "chips");
+  if (out.above && out.chips.length) {
+    throw new Error("Use either 'above' (a card) or 'chips', not both");
+  }
   if (!AS_ALIGN.includes(out.align)) {
     throw new Error(`'align' must be one of: ${AS_ALIGN.join(", ")}`);
   }
@@ -94,6 +103,7 @@ class AreaSummaryCard extends HTMLElement {
     this._tpl = {};
     this._aboveCard = null;
     this._lineEls = [];
+    this._chipEls = [];
     this._nameEl = null;
   }
 
@@ -171,7 +181,19 @@ class AreaSummaryCard extends HTMLElement {
           letter-spacing: var(--area-summary-card-name-letter-spacing, normal);
           overflow-wrap: anywhere;
         }
-        .name[hidden], .lines[hidden] { display: none; }
+        .name[hidden], .lines[hidden], .chips[hidden] { display: none; }
+        .chips { display: flex; flex-wrap: wrap; gap: var(--area-summary-card-chip-gap, 6px 16px); }
+        .root.center .chips { justify-content: center; }
+        .root.right .chips { justify-content: flex-end; }
+        .chip {
+          display: flex;
+          align-items: center;
+          gap: 0.4em;
+          font-size: var(--area-summary-card-chip-size, 14px);
+          font-weight: var(--area-summary-card-chip-weight, 400);
+          line-height: 1.3;
+        }
+        .chip[hidden] { display: none; }
         .lines { display: flex; flex-direction: column; gap: var(--area-summary-card-line-gap, 4px); }
         .line {
           font-size: var(--area-summary-card-below-size, 18px);
@@ -190,12 +212,15 @@ class AreaSummaryCard extends HTMLElement {
       </style>
       <div class="root ${c.align} v-${c.vertical_align}">
         <div class="above"></div>
+        <div class="chips" hidden></div>
         <div class="name" hidden></div>
         <div class="lines" hidden></div>
       </div>`;
     const rootEl = root.querySelector(".root");
     const size = asLength(c.name_size);
     const below = asLength(c.below_size);
+    const chip = asLength(c.chip_size);
+    if (chip && c.chip_size !== AS_DEFAULTS.chip_size) rootEl.style.setProperty("--area-summary-card-chip-size", chip);
     const lh = c.line_height === undefined || c.line_height === null ? null : String(c.line_height);
     if (size && c.name_size !== AS_DEFAULTS.name_size) rootEl.style.setProperty("--area-summary-card-name-size", size);
     if (below && c.below_size !== AS_DEFAULTS.below_size) rootEl.style.setProperty("--area-summary-card-below-size", below);
@@ -211,29 +236,10 @@ class AreaSummaryCard extends HTMLElement {
 
     this._makeTappable(this._nameEl, c.tap_action, { tap_action: c.tap_action });
 
-    this._lineEls = c.below.map((def) => {
-      const el = document.createElement("div");
-      el.className = "line";
-      let icon = null;
-      if (def.icon) {
-        icon = document.createElement(def.icon === "auto" ? "ha-state-icon" : "ha-icon");
-        icon.className = "icon";
-        if (def.icon !== "auto") icon.setAttribute("icon", def.icon);
-        el.appendChild(icon);
-      }
-      const text = document.createElement("span");
-      text.className = "text";
-      const label = document.createElement("span");
-      label.className = "label";
-      label.hidden = true;
-      const value = document.createElement("span");
-      value.className = "value";
-      text.append(label, value);
-      el.appendChild(text);
-      this._linesEl.appendChild(el);
-      this._makeTappable(el, def.tap_action, { entity: def.entity, tap_action: def.tap_action });
-      return { el, label, value, def, icon };
-    });
+    this._lineEls = c.below.map((def) => this._buildLine(def, "line", this._linesEl));
+    this._chipsEl = root.querySelector(".chips");
+    this._chipEls = c.chips.map((def) => this._buildLine(def, "chip", this._chipsEl));
+    this._chipsEl.hidden = this._chipEls.length === 0;
     this._linesEl.hidden = this._lineEls.length === 0;
 
     if (c.above) {
@@ -244,6 +250,30 @@ class AreaSummaryCard extends HTMLElement {
         this._aboveEl.appendChild(card);
       });
     }
+  }
+
+  _buildLine(def, cls, container) {
+    const el = document.createElement("div");
+    el.className = cls;
+    let icon = null;
+    if (def.icon) {
+      icon = document.createElement(def.icon === "auto" ? "ha-state-icon" : "ha-icon");
+      icon.className = "icon";
+      if (def.icon !== "auto") icon.setAttribute("icon", def.icon);
+      el.appendChild(icon);
+    }
+    const text = document.createElement("span");
+    text.className = "text";
+    const label = document.createElement("span");
+    label.className = "label";
+    label.hidden = true;
+    const value = document.createElement("span");
+    value.className = "value";
+    text.append(label, value);
+    el.appendChild(text);
+    container.appendChild(el);
+    this._makeTappable(el, def.tap_action, { entity: def.entity, tap_action: def.tap_action });
+    return { el, label, value, def, icon };
   }
 
   async _createCard(config) {
@@ -289,6 +319,9 @@ class AreaSummaryCard extends HTMLElement {
     if (asIsTemplate(c.name)) wanted.push(["name", c.name]);
     c.below.forEach((def, i) => {
       if (def.template) wanted.push([`line${i}`, def.template]);
+    });
+    c.chips.forEach((def, i) => {
+      if (def.template) wanted.push([`chip${i}`, def.template]);
     });
     const variables = {};
     if (c.area) {
@@ -357,9 +390,9 @@ class AreaSummaryCard extends HTMLElement {
     return { text: "", error: false };
   }
 
-  _lineValue(def, i) {
+  _lineValue(def, key) {
     const hass = this._hass;
-    if (def.template) return this._tplText(`line${i}`);
+    if (def.template) return this._tplText(key);
     const stateObj = hass && hass.states && hass.states[def.entity];
     if (!stateObj) return { text: hass ? `${def.entity} not found` : "", error: !!hass };
     try {
@@ -387,21 +420,24 @@ class AreaSummaryCard extends HTMLElement {
     this._nameEl.textContent = head.text;
     this._nameEl.hidden = head.text === "";
     this._nameEl.classList.toggle("error", head.error);
-    this._lineEls.forEach(({ el, label, value, def, icon }, i) => {
-      const v = this._lineValue(def, i);
-      if (icon && def.icon === "auto") {
-        const stateObj = this._hass && this._hass.states && this._hass.states[def.entity];
-        icon.hass = this._hass;
-        icon.stateObj = stateObj;
-        icon.hidden = !stateObj;
-      }
-      const text = v.text === "" ? "" : `${def.prefix || ""}${v.text}${def.suffix || ""}`;
-      value.textContent = text;
-      value.classList.toggle("error", v.error);
-      label.textContent = def.label || "";
-      label.hidden = !def.label;
-      el.hidden = text === "" && !def.label;
-    });
+    this._lineEls.forEach((rec, i) => this._updateLine(rec, `line${i}`));
+    this._chipEls.forEach((rec, i) => this._updateLine(rec, `chip${i}`));
+  }
+
+  _updateLine({ el, label, value, def, icon }, key) {
+    const v = this._lineValue(def, key);
+    if (icon && def.icon === "auto") {
+      const stateObj = this._hass && this._hass.states && this._hass.states[def.entity];
+      icon.hass = this._hass;
+      icon.stateObj = stateObj;
+      icon.hidden = !stateObj;
+    }
+    const text = v.text === "" ? "" : `${def.prefix || ""}${v.text}${def.suffix || ""}`;
+    value.textContent = text;
+    value.classList.toggle("error", v.error);
+    label.textContent = def.label || "";
+    label.hidden = !def.label;
+    el.hidden = text === "" && !def.label;
   }
 }
 
@@ -417,6 +453,7 @@ const AS_LABELS = {
   above_width: "Width of the card above",
   name_size: "Name size",
   below_size: "Text size below",
+  chip_size: "Chip size",
   line_height: "Name line height",
   tap_action: "Tap action on the name",
 };
@@ -429,6 +466,7 @@ const AS_HELPERS = {
   above_width: "Leave empty for the full width. Any CSS length, or a number of pixels.",
   name_size: "Any CSS length, or a number of pixels.",
   below_size: "Any CSS length, or a number of pixels.",
+  chip_size: "Size of the chips above the name.",
   line_height: "A number such as 1.1.",
   tap_action: "What happens when you tap the name.",
 };
@@ -488,6 +526,7 @@ class AreaSummaryCardEditor extends HTMLElement {
       { name: "above_width", selector: { text: {} } },
       { name: "name_size", selector: { text: {} } },
       { name: "below_size", selector: { text: {} } },
+      { name: "chip_size", selector: { text: {} } },
       { name: "line_height", selector: { text: {} } },
       { name: "tap_action", selector: { ui_action: {} } },
     ];
@@ -507,9 +546,15 @@ class AreaSummaryCardEditor extends HTMLElement {
       <ha-form></ha-form>
       <div class="section">
         <div class="title">Card above the name</div>
-        <div class="help">YAML for any card, for example a weather card. Leave empty for none.</div>
+        <div class="help">YAML for any card, for example a weather card. Leave empty for none. Use this or the chips, not both: filling one clears the other.</div>
         <div id="above"></div>
         <div class="error" id="above-error"></div>
+      </div>
+      <div class="section">
+        <div class="title">Chips above the name</div>
+        <div class="help">YAML list of small readouts. Each: <code>entity</code>, optional <code>attribute</code>, <code>icon</code>, <code>label</code>, <code>prefix</code>, <code>suffix</code>, <code>template</code>, <code>tap_action</code>.</div>
+        <div id="chips"></div>
+        <div class="error" id="chips-error"></div>
       </div>
       <div class="section">
         <div class="title">Lines below the name</div>
@@ -527,7 +572,7 @@ class AreaSummaryCardEditor extends HTMLElement {
     };
     this._form.addEventListener("value-changed", (ev) => this._formChanged(ev));
     if (this._hass) this._form.hass = this._hass;
-    for (const key of ["above", "below"]) this._buildYaml(key);
+    for (const key of ["above", "chips", "below"]) this._buildYaml(key);
   }
 
   _buildYaml(key) {
@@ -574,6 +619,7 @@ class AreaSummaryCardEditor extends HTMLElement {
     this._form.data = data;
     this._form.schema = this._schema();
     this._setYaml("above", this._config.above);
+    this._setYaml("chips", this._config.chips);
     this._setYaml("below", this._config.below);
   }
 
@@ -610,6 +656,14 @@ class AreaSummaryCardEditor extends HTMLElement {
         return;
       }
       out.above = value;
+      delete out.chips;
+    } else if (key === "chips") {
+      if (!Array.isArray(value) && !asIsObject(value)) {
+        error.textContent = "Must be a list of chips.";
+        return;
+      }
+      out.chips = value;
+      delete out.above;
     } else {
       if (!Array.isArray(value) && !asIsObject(value)) {
         error.textContent = "Must be a list of lines.";
@@ -636,7 +690,7 @@ if (!window.customCards.some((c) => c.type === "area-summary-card")) {
   window.customCards.push({
     type: "area-summary-card",
     name: "Area Summary Card",
-    description: "A large area name or templated headline, with any card above it and entity or attribute lines below.",
+    description: "A large area name or templated headline, with a card or small readout chips above it and entity or attribute lines below.",
     documentationURL: "https://github.com/wmandra/lovelace-area-summary-card",
   });
 }
