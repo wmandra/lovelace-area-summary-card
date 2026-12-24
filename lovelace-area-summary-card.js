@@ -84,15 +84,11 @@ function asNormalize(config) {
   if (asActive(out.sensor_tap_action)) {
     sensors = sensors.map((line) => (line.tap_action === undefined ? { ...line, tap_action: out.sensor_tap_action } : line));
   }
-  /* show_sensors picks what sits above the name: the sensors (default) or the heading card. A config
-     from before show_sensors existed, with a card and no sensors, keeps showing its card. */
+  /* show_sensors picks which of the two is shown above the name, and both can be configured: the sensors
+     (default) or the heading card. A config from before show_sensors existed, with a card and no sensors,
+     keeps showing its card. */
   let showSensors = config.show_sensors;
-  if (showSensors === undefined || showSensors === null) {
-    if (out.above && sensors.length) {
-      throw new Error("Use either 'heading_card' or 'sensors', not both (or set 'show_sensors')");
-    }
-    showSensors = !(out.above && !sensors.length);
-  }
+  if (showSensors === undefined || showSensors === null) showSensors = !(out.above && !sensors.length);
   showSensors = showSensors !== false && showSensors !== "false";
   if (showSensors) delete out.above;
   else sensors = [];
@@ -566,7 +562,7 @@ const AS_HELPERS = {
   area: "Shows the area's name. Leave empty if you give a name.",
   name: "Your own text. A template works, for example a greeting that follows the time of day.",
   icon: "An icon shown before the name. In YAML, area uses the area's own icon.",
-  show_sensors: "On shows the sensors above the name. Off shows a card of your choice there instead (the Heading tab).",
+  show_sensors: "On shows the sensors above the name. Off shows the heading card there instead. Both can be set up, only one is shown.",
   align: "Where the text sits.",
   vertical_align: "Where the content sits when the card is taller than it needs to be (set the card's rows in the layout options). Name keeps the name at the exact middle of the card, with what is above and below it growing outward, so the name is at the same height on every page.",
   name_size: "Any CSS length, or a number of pixels.",
@@ -732,11 +728,12 @@ class AreaSummaryCardEditor extends HTMLElement {
       <div class="tabs">
         <button class="tab main" data-tab="main">Main</button>
         <button class="tab sensors" data-tab="sensors">Sensors</button>
-        <button class="tab heading" data-tab="heading" hidden>Heading</button>
+        <button class="tab heading" data-tab="heading">Heading</button>
       </div>
       <div class="pane main-pane"><ha-form class="mainform"></ha-form></div>
       <div class="pane sensors-pane" hidden>
         <div class="listview">
+          <div class="notice off" hidden>Not shown right now: Show sensors is off, so the heading card is shown instead.</div>
           <div class="title">Individual sensor entities</div>
           <ha-sortable handle-selector=".handle"><div class="list"></div></ha-sortable>
           <div class="add"></div>
@@ -751,7 +748,8 @@ class AreaSummaryCardEditor extends HTMLElement {
           <div class="subbody"></div>
         </div>
       <div class="pane heading-pane" hidden>
-        <div class="notice">The card shown above the name instead of the sensors. Any card works, for example a weather card.</div>
+        <div class="notice off" hidden>Not shown right now: Show sensors is on, so the sensors are shown instead.</div>
+        <div class="notice">The card shown above the name instead of the sensors (turn Show sensors off to show it). Any card works, for example a weather card.</div>
         <div class="headhead" hidden>
           <button class="iconbtn headtoggle" title="Show code editor"><ha-icon icon="mdi:code-braces"></ha-icon></button>
           <span class="grow"></span>
@@ -813,9 +811,8 @@ class AreaSummaryCardEditor extends HTMLElement {
   _showTab() {
     const q = (sel) => this.shadowRoot.querySelector(sel);
     const sensors = this._showSensors();
-    q(".tab.sensors").hidden = !sensors;
-    q(".tab.heading").hidden = sensors;
-    if ((this._tab === "sensors" && !sensors) || (this._tab === "heading" && sensors)) this._tab = "main";
+    q(".sensors-pane .notice.off").hidden = sensors;
+    q(".heading-pane .notice.off").hidden = !sensors;
     q(".main-pane").hidden = this._tab !== "main";
     q(".sensors-pane").hidden = this._tab !== "sensors";
     q(".heading-pane").hidden = this._tab !== "heading";

@@ -304,7 +304,7 @@ def run():
         check("a line needs an entity or a template", rejects({"below": [{"label": "x"}]}))
         check("a line must be a string or mapping", rejects({"below": [3]}))
         check("align is checked", rejects({"align": "middle"}))
-        check("above and chips together are rejected", rejects({"above": {"type": "custom:stub-weather"}, "chips": ["sensor.humidity"]}))
+        check("above and chips together are fine (the sensors show)", not rejects({"above": {"type": "custom:stub-weather"}, "chips": ["sensor.humidity"]}))
         check("an empty chips list with above is fine", not rejects({"above": {"type": "custom:stub-weather"}, "chips": []}))
         check("a chip needs an entity or a template", rejects({"chips": [{"icon": "mdi:x"}]}))
         check("vertical_align is checked", rejects({"vertical_align": "middle"}))
@@ -325,7 +325,6 @@ def run():
         check("sensors shows the sensor row", js(f"{sr}.querySelectorAll('.chip').length") == 2)
         make({"name": "Hi", "chips": ["sensor.humidity"]})
         check("the old chips name still works", js(f"{sr}.querySelectorAll('.chip').length") == 1)
-        check("sensors and above together are rejected", rejects({"above": {"type": "custom:stub-weather"}, "sensors": ["sensor.humidity"]}))
         make({"name": "Hi", "sensors": ["sensor.humidity", {"entity": "sensor.temp", "tap_action": {"action": "none"}}], "sensor_tap_action": {"action": "more-info"}})
         tap = js(f"[...{sr}.querySelectorAll('.chip')].map(c => c.classList.contains('tappable'))")
         check("sensor_tap_action applies to sensors without their own", tap[0] is True, tap)
@@ -343,7 +342,9 @@ def run():
         check("show_sensors off shows the card and hides the sensors", js(f"{sr}.querySelector('.above').children.length") == 1 and js(f"{sr}.querySelectorAll('.chip').length") == 0)
         make({"name": "Hi", "sensors": ["sensor.humidity"], "heading_card": {"type": "custom:stub-weather"}, "show_sensors": True})
         check("show_sensors on shows the sensors and hides the card", js(f"{sr}.querySelector('.above').children.length") == 0 and js(f"{sr}.querySelectorAll('.chip').length") == 1)
-        check("a card and sensors without show_sensors are still rejected", rejects({"heading_card": {"type": "custom:stub-weather"}, "sensors": ["sensor.humidity"]}))
+        check("a card and sensors can both be set; the sensors show by default", not rejects({"heading_card": {"type": "custom:stub-weather"}, "sensors": ["sensor.humidity"]}))
+        make({"name": "Hi", "sensors": ["sensor.humidity"], "heading_card": {"type": "custom:stub-weather"}})
+        check("both set and no show_sensors shows the sensors", js(f"{sr}.querySelectorAll('.chip').length") == 1 and js(f"{sr}.querySelector('.above').children.length") == 0)
 
         # 13. Editor: Main and Sensors tabs.
         js("""() => {
@@ -357,7 +358,7 @@ def run():
         }""")
         sh = "window.ed.shadowRoot"
         tabs = js(f"[...{sh}.querySelectorAll('.tab')].filter(t => !t.hidden).map(t => t.textContent)")
-        check("editor has a Main and a Sensors tab", tabs == ["Main", "Sensors"], tabs)
+        check("editor has a Main and a Sensors tab", tabs == ["Main", "Sensors", "Heading"], tabs)
         check("Main shows first, Sensors hidden", js(f"!{sh}.querySelector('.main-pane').hidden && {sh}.querySelector('.sensors-pane').hidden"))
         schema = js(f"{sh}.querySelector('.mainform').schema.map(g => g.title || g.name)")
         check("Main: area, then Content, Features, Appearance, Interactions", schema == ["area", "Content", "Features", "Appearance", "Interactions"], schema)
@@ -432,7 +433,7 @@ def run():
         js("""() => { const ed = document.createElement('area-summary-card-editor'); ed.setConfig({ type: 'custom:area-summary-card', name: 'Hi', sensors: ['sensor.humidity'] }); document.body.appendChild(ed); window.ed2 = ed; window.events2 = []; ed.addEventListener('config-changed', (e) => window.events2.push(e.detail.config)); }""")
         s2 = "window.ed2.shadowRoot"
         tabs = js(f"[...{s2}.querySelectorAll('.tab')].filter(t => !t.hidden).map(t => t.textContent)")
-        check("by default Main and Sensors show", tabs == ["Main", "Sensors"], tabs)
+        check("all three tabs always show", tabs == ["Main", "Sensors", "Heading"], tabs)
         schema = js(f"{s2}.querySelector('.mainform').schema.map(g => g.title || g.name)")
         check("Main has a Features group after Content", schema == ["area", "Content", "Features", "Appearance", "Interactions"], schema)
         inner = js(f"{s2}.querySelector('.mainform').schema[2].schema.map(s => s.name)")
@@ -442,7 +443,7 @@ def run():
         ev = js("window.events2[window.events2.length - 1]")
         check("turning sensors off is saved and the sensors are kept", ev.get("show_sensors") is False and ev["sensors"] == ["sensor.humidity"], ev)
         tabs = js(f"[...{s2}.querySelectorAll('.tab')].filter(t => !t.hidden).map(t => t.textContent)")
-        check("off swaps the Sensors tab for a Heading tab", tabs == ["Main", "Heading"], tabs)
+        check("off keeps all tabs and marks the Sensors tab as not shown", tabs == ["Main", "Sensors", "Heading"] and js(f"!{s2}.querySelector('.sensors-pane .notice.off').hidden && {s2}.querySelector('.heading-pane .notice.off').hidden"), tabs)
         js(f"{s2}.querySelector('.tab.heading').click()")
         check("with no card the Heading tab offers the card picker", js(f"!!{s2}.querySelector('.headbody hui-card-picker') || !!{s2}.querySelector('.headbody .subyaml')"))
         js("customElements.define('hui-card-element-editor', class extends HTMLElement { set value(v) { this._v = v; this.dataset.type = v.type; } toggleMode() { window.__headToggled = true; } emit(config) { this.dispatchEvent(new CustomEvent('config-changed', { detail: { config, guiModeAvailable: true } })); } }); customElements.define('hui-card-picker', class extends HTMLElement { pick(config) { this.dispatchEvent(new CustomEvent('config-changed', { detail: { config } })); } });")
@@ -465,7 +466,7 @@ def run():
         # an older config with only an 'above' card opens on the Heading tab set up and migrates on save
         js("""() => { const ed = document.createElement('area-summary-card-editor'); ed.setConfig({ type: 'custom:area-summary-card', above: { type: 'weather-forecast' } }); document.body.appendChild(ed); window.ed4 = ed; window.events4 = []; ed.addEventListener('config-changed', (e) => window.events4.push(e.detail.config)); }""")
         s4 = "window.ed4.shadowRoot"
-        check("an older card-only config shows the Heading tab", js(f"[...{s4}.querySelectorAll('.tab')].filter(t => !t.hidden).map(t => t.textContent)") == ["Main", "Heading"])
+        check("an older card-only config marks the sensors as not shown", js(f"!{s4}.querySelector('.sensors-pane .notice.off').hidden"))
         check("and show_sensors reads as off", js(f"{s4}.querySelector('.mainform').data.show_sensors") is False)
         js(f"{s4}.querySelector('.tab.heading').click()")
         js(f"{s4}.querySelector('.headbody hui-card-element-editor').emit({{ type: 'weather-forecast', entity: 'weather.z' }})")
