@@ -228,6 +228,18 @@ def run():
         make({"name": "Hi", "vertical_align": "center"})
         top, bottom = rel(".name")
         check("vertical_align center centers the content", abs(top - bottom) < 3 and top > 50, (top, bottom))
+        # name: the name stays at the same height whatever is above or below it.
+        def name_top(cfg):
+            make({"name": "Hi", "vertical_align": "name", **cfg})
+            return js(f"(() => {{ const h = document.getElementById('host').getBoundingClientRect(); const r = {sr}.querySelector('.name').getBoundingClientRect(); return [r.top - h.top + r.height / 2, h.height / 2]; }})()")
+        ys = [name_top({}),
+              name_top({"below": [{"template": "one"}]}),
+              name_top({"chips": [{"template": "a"}, {"template": "b"}]}),
+              name_top({"chips": [{"template": "a"}], "below": [{"template": "x"}, {"template": "y"}]})]
+        check("vertical_align name centers the name", all(abs(y[0] - y[1]) < 2 for y in ys), ys)
+        make({"name": "Hi", "vertical_align": "name", "chips": [{"template": "a"}], "below": [{"template": "x"}]})
+        o = js(f"(() => {{ const q = s => {sr}.querySelector(s).getBoundingClientRect(); return [q('.chips').bottom <= q('.name').top + 1, q('.lines').top >= q('.name').bottom - 1]; }})()")
+        check("chips stay above and lines below the name", o == [True, True], o)
         js("document.getElementById('host').style.height = ''")
         make({"name": "Hi", "vertical_align": "bottom"})
         check("without extra height the card is as tall as its content", js(f"document.querySelector('area-summary-card').getBoundingClientRect().height") < 120, js(f"document.querySelector('area-summary-card').getBoundingClientRect().height"))

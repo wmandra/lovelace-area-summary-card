@@ -22,7 +22,7 @@ const AS_DEFAULTS = {
 };
 
 const AS_ALIGN = ["left", "center", "right"];
-const AS_VALIGN = ["top", "center", "bottom"];
+const AS_VALIGN = ["top", "center", "bottom", "name"];
 
 /* ---------- helpers ---------- */
 
@@ -175,6 +175,13 @@ class AreaSummaryCard extends HTMLElement {
         .root.right { align-items: flex-end; text-align: right; }
         .root.v-center { justify-content: center; }
         .root.v-bottom { justify-content: flex-end; }
+        /* name: the name sits at the exact vertical middle of the card, whatever is above or below it. */
+        .root.v-name { display: grid; grid-template-rows: 1fr auto 1fr; justify-items: start; align-items: start; }
+        .root.v-name.center { justify-items: center; }
+        .root.v-name.right { justify-items: end; }
+        .root.v-name .above, .root.v-name .chips { grid-row: 1; align-self: end; }
+        .root.v-name .namerow { grid-row: 2; }
+        .root.v-name .lines { grid-row: 3; align-self: start; }
         .above { width: 100%; max-width: 100%; }
         .above:empty { display: none; }
         .name {
@@ -536,7 +543,7 @@ const AS_HELPERS = {
   area: "Shows the area's name. Leave empty if you give a name.",
   name: "Your own text. A template works, for example a greeting that follows the time of day.",
   align: "Where the text sits.",
-  vertical_align: "Where the content sits when the card is taller than it needs to be (set the card's rows in the layout options).",
+  vertical_align: "Where the content sits when the card is taller than it needs to be (set the card's rows in the layout options). Name keeps the name at the exact middle of the card, with what is above and below it growing outward, so the name is at the same height on every page.",
   above_width: "Leave empty for the full width. Any CSS length, or a number of pixels.",
   name_icon: "An icon shown before the name. In YAML, area uses the area's own icon.",
   name_size: "Any CSS length, or a number of pixels.",
@@ -595,6 +602,7 @@ class AreaSummaryCardEditor extends HTMLElement {
               { value: "top", label: "Top" },
               { value: "center", label: "Center" },
               { value: "bottom", label: "Bottom" },
+              { value: "name", label: "Keep the name centered" },
             ],
           },
         },

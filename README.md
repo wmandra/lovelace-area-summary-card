@@ -79,7 +79,7 @@ below:
 | `below` | `[]` | A list of lines (see below). A single mapping or a bare entity id also works. |
 | `tap_action` | `none` | What tapping the headline does. Any Home Assistant action, for example `navigate`. |
 | `align` | `left` | `left`, `center` or `right`. |
-| `vertical_align` | `top` | `top`, `center` or `bottom`. Where the content sits when the card is taller than it needs to be. The card is only taller when you give it rows in the layout options (`grid_options: rows: 4`); with `rows: auto` it fits its content and this makes no difference. |
+| `vertical_align` | `top` | `top`, `center`, `bottom` or `name`. Where the content sits when the card is taller than it needs to be. `name` keeps the name at the exact vertical middle of the card, with the chips or card above and the lines below growing outward, so the name is at the same height on every page whatever else the card shows. The card is only taller when you give it rows in the layout options (`grid_options: rows: 4`); with `rows: auto` it fits its content and this makes no difference. |
 | `above_width` | full width | Width of the card above: a number (pixels) or any CSS length such as `300px` or `50%`. A narrower card follows `align`. |
 | `name_icon` | none | An icon shown before the headline, for example `mdi:weather-lightning`. `area` uses the area's own icon (hidden if the area has none). Size follows `name_size`; colour and size can be set with `--area-summary-card-name-icon-color` and `--area-summary-card-name-icon-size`. |
 | `name_size` | `60px` | Headline size. A number (pixels) or any CSS length. |
