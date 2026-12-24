@@ -202,7 +202,7 @@ class AreaSummaryCard extends HTMLElement {
           line-height: 1.3;
         }
         .chip[hidden] { display: none; }
-        .lines { display: flex; flex-direction: column; gap: var(--area-summary-card-line-gap, 4px); }
+        .lines { display: flex; flex-direction: column; gap: var(--area-summary-card-line-gap, 4px); max-height: var(--area-summary-card-below-max-height, none); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
         .line {
           font-size: var(--area-summary-card-below-size, 18px);
           font-weight: var(--area-summary-card-below-weight, 400);
@@ -235,6 +235,9 @@ class AreaSummaryCard extends HTMLElement {
     if (size && c.name_size !== AS_DEFAULTS.name_size) rootEl.style.setProperty("--area-summary-card-name-size", size);
     if (below && c.below_size !== AS_DEFAULTS.below_size) rootEl.style.setProperty("--area-summary-card-below-size", below);
     if (lh && c.line_height !== AS_DEFAULTS.line_height) rootEl.style.setProperty("--area-summary-card-line-height", lh);
+
+    const bmh = asLength(c.below_max_height);
+    if (bmh) rootEl.style.setProperty("--area-summary-card-below-max-height", bmh);
 
     const aw = asLength(c.above_width);
     if (aw) root.querySelector(".above").style.width = aw;
@@ -518,6 +521,7 @@ const AS_LABELS = {
   name_icon: "Icon next to the name",
   name_size: "Name size",
   below_size: "Text size below",
+  below_max_height: "Maximum height of the lines below",
   chip_size: "Chip size",
   line_height: "Name line height",
   tap_action: "Tap action on the name",
@@ -532,6 +536,7 @@ const AS_HELPERS = {
   name_icon: "An icon shown before the name. In YAML, area uses the area's own icon.",
   name_size: "Any CSS length, or a number of pixels.",
   below_size: "Any CSS length, or a number of pixels.",
+  below_max_height: "Leave empty for no limit. The lines scroll when they are taller than this.",
   chip_size: "Size of the chips above the name.",
   line_height: "A number such as 1.1.",
   tap_action: "What happens when you tap the name.",
@@ -593,6 +598,7 @@ class AreaSummaryCardEditor extends HTMLElement {
       { name: "name_icon", selector: { icon: {} } },
       { name: "name_size", selector: { text: {} } },
       { name: "below_size", selector: { text: {} } },
+      { name: "below_max_height", selector: { text: {} } },
       { name: "chip_size", selector: { text: {} } },
       { name: "line_height", selector: { text: {} } },
       { name: "tap_action", selector: { ui_action: {} } },

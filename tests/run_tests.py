@@ -155,6 +155,11 @@ def run():
         err = js("""(() => { try { document.createElement('area-summary-card').setConfig({ below: [{ entity: 'sensor.a', for_each: '{x}' }] }); return ''; } catch (e) { return e.message; } })()""")
         check("for_each needs an attribute", "attribute" in err, err)
 
+        # 6d. Maximum height of the lines.
+        make({"below": ["sensor.humidity", "sensor.humidity", "sensor.humidity"], "below_max_height": 30})
+        mh = js(f"(() => {{ const l = {sr}.querySelector('.lines'); const cs = getComputedStyle(l); return [cs.maxHeight, cs.overflowY, l.scrollHeight > l.clientHeight]; }})()")
+        check("below_max_height limits and scrolls the lines", mh == ["30px", "auto", True], mh)
+
         # 7. Lines follow state changes.
         make({"below": [{"entity": "sensor.humidity"}]})
         js("""(() => { window.states['sensor.humidity'] = { state: '61', attributes: { unit_of_measurement: '%' } };
@@ -308,7 +313,7 @@ def run():
         check("editor shows defaults for unset options", d["align"] == "left" and d["vertical_align"] == "top" and d["name_size"] == "60px" and d["below_size"] == "18px" and d["chip_size"] == "14px" and d["line_height"] == "1.1", d)
         check("editor shows the saved name", d["name"] == "Hi", d)
         names = js("window.ed._form.schema.map(s => s.name)")
-        check("editor offers the options", names == ["area", "name", "align", "vertical_align", "above_width", "name_icon", "name_size", "below_size", "chip_size", "line_height", "tap_action"], names)
+        check("editor offers the options", names == ["area", "name", "align", "vertical_align", "above_width", "name_icon", "name_size", "below_size", "below_max_height", "chip_size", "line_height", "tap_action"], names)
         js("window.ed._form.dispatchEvent(new CustomEvent('value-changed', { detail: { value: { ...window.ed._form.data, align: 'center', name_size: '60px', name: 'Hello' } } }))")
         ev = js("window.events[window.events.length - 1]")
         check("editor saves only changed values and keeps above and below", ev.get("align") == "center" and ev.get("name") == "Hello" and "name_size" not in ev and ev["above"] == {"type": "weather-forecast"} and ev["below"] == [{"entity": "sensor.humidity"}], ev)

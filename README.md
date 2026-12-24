@@ -84,6 +84,7 @@ below:
 | `name_icon` | none | An icon shown before the headline, for example `mdi:weather-lightning`. `area` uses the area's own icon (hidden if the area has none). Size follows `name_size`; colour and size can be set with `--area-summary-card-name-icon-color` and `--area-summary-card-name-icon-size`. |
 | `name_size` | `60px` | Headline size. A number (pixels) or any CSS length. |
 | `below_size` | `18px` | Size of the lines below. |
+| `below_max_height` | no limit | Maximum height of the lines below: a number (pixels) or any CSS length. Taller content scrolls inside the card. |
 | `chip_size` | `14px` | Size of the chips. |
 | `line_height` | `1.1` | Headline line height. |
 
