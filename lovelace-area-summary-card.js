@@ -16,9 +16,20 @@ const AS_DEFAULTS = {
   align: "left",
   vertical_align: "top",
   name_size: "60px",
-  below_size: "18px",
+  status_size: "18px",
   chip_size: "14px",
   line_height: "1.1",
+};
+
+/* Names that were changed; the card says so instead of quietly ignoring them. */
+const AS_RENAMED = {
+  above: "heading_card",
+  chips: "sensors",
+  below: "status",
+  name_icon: "icon",
+  above_width: "heading_width",
+  below_size: "status_size",
+  below_max_height: "status_max_height",
 };
 
 const AS_ALIGN = ["left", "center", "right"];
@@ -67,33 +78,33 @@ function asNormalizeLines(list, key) {
 function asNormalize(config) {
   if (!asIsObject(config)) throw new Error("Invalid configuration");
   const out = { ...AS_DEFAULTS, ...config };
-  /* 'heading_card' is the new name of 'above'; both work. */
-  const rawCard = config.heading_card !== undefined && config.heading_card !== null ? config.heading_card : config.above;
-  if (rawCard !== undefined && rawCard !== null) {
-    if (!asIsObject(rawCard) || typeof rawCard.type !== "string") {
+  for (const [old, now] of Object.entries(AS_RENAMED)) {
+    if (config[old] !== undefined) throw new Error(`'${old}' was renamed to '${now}'`);
+  }
+  if (config.heading_card !== undefined && config.heading_card !== null) {
+    if (!asIsObject(config.heading_card) || typeof config.heading_card.type !== "string") {
       throw new Error("'heading_card' must be a card configuration with a 'type'");
     }
-    out.above = rawCard;
+    out.above = config.heading_card;
   } else {
     delete out.above;
   }
   delete out.heading_card;
-  /* 'status' is the new name of 'below'; both work. */
-  out.below = asNormalizeLines(config.status !== undefined ? config.status : config.below, "status");
+  out.below = asNormalizeLines(config.status, "status");
   delete out.status;
-  /* 'sensors' is the new name of 'chips'; both work. A sensor without its own tap_action gets sensor_tap_action. */
-  let sensors = asNormalizeLines(config.sensors !== undefined ? config.sensors : config.chips, "sensors");
+  /* A sensor without its own tap_action gets sensor_tap_action. */
+  let sensors = asNormalizeLines(config.sensors, "sensors");
   if (asActive(out.sensor_tap_action)) {
     sensors = sensors.map((line) => (line.tap_action === undefined ? { ...line, tap_action: out.sensor_tap_action } : line));
   }
   /* show_sensors picks which of the two is shown above the name, and both can be configured: the sensors
-     (default) or the heading card. A config from before show_sensors existed, with a card and no sensors,
-     keeps showing its card. */
+     (default) or the heading card. With a card and no sensors (and no show_sensors) the card shows. */
   let showSensors = config.show_sensors;
   if (showSensors === undefined || showSensors === null) showSensors = !(out.above && !sensors.length);
   showSensors = showSensors !== false && showSensors !== "false";
   if (showSensors) delete out.above;
   else sensors = [];
+  delete out.sensors;
   out.chips = sensors;
   if (!AS_ALIGN.includes(out.align)) {
     throw new Error(`'align' must be one of: ${AS_ALIGN.join(", ")}`);
@@ -101,8 +112,10 @@ function asNormalize(config) {
   if (!AS_VALIGN.includes(out.vertical_align)) {
     throw new Error(`'vertical_align' must be one of: ${AS_VALIGN.join(", ")}`);
   }
-  if (out.above_width !== undefined && out.above_width !== null && asLength(out.above_width) === null) {
-    throw new Error("'above_width' must be a number of pixels or a CSS length");
+  for (const key of ["heading_width", "sensor_width", "status_max_height"]) {
+    if (out[key] !== undefined && out[key] !== null && asLength(out[key]) === null) {
+      throw new Error(`'${key}' must be a number of pixels or a CSS length`);
+    }
   }
   if (out.name !== undefined && out.name !== null && typeof out.name !== "string") {
     out.name = String(out.name);
@@ -213,7 +226,7 @@ class AreaSummaryCard extends HTMLElement {
         .nameicon { --mdc-icon-size: var(--area-summary-card-name-icon-size, calc(var(--area-summary-card-name-size, 60px) * 0.8)); flex: 0 0 auto; display: inline-flex; color: var(--area-summary-card-name-icon-color, currentColor); }
         .nameicon[hidden], .namerow[hidden] { display: none; }
         .name[hidden], .lines[hidden], .chips[hidden] { display: none; }
-        .chips { display: flex; flex-wrap: wrap; gap: var(--area-summary-card-chip-gap, 6px 16px); }
+        .chips { display: flex; flex-wrap: wrap; max-width: 100%; gap: var(--area-summary-card-chip-gap, 6px 16px); }
         .root.center .chips { justify-content: center; }
         .root.right .chips { justify-content: flex-end; }
         .chip {
@@ -225,10 +238,10 @@ class AreaSummaryCard extends HTMLElement {
           line-height: 1.3;
         }
         .chip[hidden] { display: none; }
-        .lines { display: flex; flex-direction: column; gap: var(--area-summary-card-line-gap, 4px); max-height: var(--area-summary-card-below-max-height, none); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+        .lines { display: flex; flex-direction: column; gap: var(--area-summary-card-line-gap, 4px); max-height: var(--area-summary-card-status-max-height, none); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
         .line {
-          font-size: var(--area-summary-card-below-size, 18px);
-          font-weight: var(--area-summary-card-below-weight, 400);
+          font-size: var(--area-summary-card-status-size, 18px);
+          font-weight: var(--area-summary-card-status-weight, 400);
           line-height: 1.3;
         }
         .group { display: contents; }
@@ -251,19 +264,21 @@ class AreaSummaryCard extends HTMLElement {
       </div>`;
     const rootEl = root.querySelector(".root");
     const size = asLength(c.name_size);
-    const below = asLength(c.below_size);
+    const statusSize = asLength(c.status_size);
     const chip = asLength(c.chip_size);
     if (chip && c.chip_size !== AS_DEFAULTS.chip_size) rootEl.style.setProperty("--area-summary-card-chip-size", chip);
     const lh = c.line_height === undefined || c.line_height === null ? null : String(c.line_height);
     if (size && c.name_size !== AS_DEFAULTS.name_size) rootEl.style.setProperty("--area-summary-card-name-size", size);
-    if (below && c.below_size !== AS_DEFAULTS.below_size) rootEl.style.setProperty("--area-summary-card-below-size", below);
+    if (statusSize && c.status_size !== AS_DEFAULTS.status_size) rootEl.style.setProperty("--area-summary-card-status-size", statusSize);
     if (lh && c.line_height !== AS_DEFAULTS.line_height) rootEl.style.setProperty("--area-summary-card-line-height", lh);
 
-    const bmh = asLength(c.below_max_height);
-    if (bmh) rootEl.style.setProperty("--area-summary-card-below-max-height", bmh);
+    const smh = asLength(c.status_max_height);
+    if (smh) rootEl.style.setProperty("--area-summary-card-status-max-height", smh);
 
-    const aw = asLength(c.above_width);
-    if (aw) root.querySelector(".above").style.width = aw;
+    const hw = asLength(c.heading_width);
+    if (hw) root.querySelector(".above").style.width = hw;
+    const sw = asLength(c.sensor_width);
+    if (sw) root.querySelector(".chips").style.width = sw;
 
     this._nameEl = root.querySelector(".name");
     this._nameRowEl = root.querySelector(".namerow");
@@ -500,7 +515,7 @@ class AreaSummaryCard extends HTMLElement {
     const head = this._headline();
     this._nameEl.textContent = head.text;
     this._nameEl.hidden = head.text === "";
-    let nameIcon = c.icon || c.name_icon || ""; /* name_icon is the old name of icon */
+    let nameIcon = c.icon || "";
     if (nameIcon === "area") {
       const area = c.area && this._hass && this._hass.areas && this._hass.areas[c.area];
       nameIcon = (area && area.icon) || "";
@@ -551,6 +566,10 @@ const AS_LABELS = {
   tap_action: "Tap action on the name",
   show_sensors: "Show sensors",
   chip_size: "Sensor size",
+  sensor_width: "Width of the sensors",
+  heading_width: "Width of the card",
+  status_size: "Status size",
+  status_max_height: "Maximum height",
   sensor_tap_action: "Tap action on the sensors",
   attribute: "Attribute",
   label: "Label",
@@ -573,6 +592,10 @@ const AS_HELPERS = {
   line_height: "A number such as 1.1.",
   tap_action: "What happens when you tap the name.",
   chip_size: "Size of the sensors above the name.",
+  sensor_width: "Leave empty for the full width. Any CSS length, or a number of pixels. A narrower row follows the alignment.",
+  heading_width: "Leave empty for the full width. Any CSS length, or a number of pixels. A narrower card follows the alignment.",
+  status_size: "Any CSS length, or a number of pixels.",
+  status_max_height: "Leave empty for no limit. The lines scroll when they are taller than this.",
   sensor_tap_action: "Used by every sensor that has no tap action of its own.",
   attribute: "Show this attribute instead of the state.",
   label: "Text before the value. auto uses the entity's name.",
@@ -582,7 +605,9 @@ const AS_HELPERS = {
 };
 
 const AS_MAIN_KEYS = ["area", "name", "icon", "show_sensors", "align", "vertical_align", "name_size", "line_height", "tap_action"];
-const AS_SENSOR_KEYS = ["chip_size", "sensor_tap_action"];
+const AS_SENSOR_KEYS = ["chip_size", "sensor_width", "sensor_tap_action"];
+const AS_HEAD_KEYS = ["heading_width"];
+const AS_STATUS_KEYS = ["status_size", "status_max_height"];
 const AS_SENSOR_FIELDS = ["attribute", "label", "prefix", "suffix", "icon", "template", "tap_action"];
 const AS_LINE_FIELDS = [...AS_SENSOR_FIELDS, "for_each", "empty"];
 
@@ -957,13 +982,41 @@ class AreaSummaryCardEditor extends HTMLElement {
     ];
   }
 
+  _headSchema() {
+    return [
+      {
+        type: "expandable",
+        title: "Appearance",
+        icon: "mdi:palette-outline",
+        schema: [{ name: "heading_width", selector: { text: {} } }],
+      },
+    ];
+  }
+
+  _statusSchema() {
+    return [
+      {
+        type: "expandable",
+        title: "Appearance",
+        icon: "mdi:palette-outline",
+        schema: [
+          { name: "status_size", selector: { text: {} } },
+          { name: "status_max_height", selector: { text: {} } },
+        ],
+      },
+    ];
+  }
+
   _sensorsSchema() {
     return [
       {
         type: "expandable",
         title: "Appearance",
         icon: "mdi:palette-outline",
-        schema: [{ name: "chip_size", selector: { text: {} } }],
+        schema: [
+          { name: "chip_size", selector: { text: {} } },
+          { name: "sensor_width", selector: { text: {} } },
+        ],
       },
       {
         type: "expandable",
@@ -1013,6 +1066,7 @@ class AreaSummaryCardEditor extends HTMLElement {
       </div>
       <div class="pane status-pane" hidden>
         <area-summary-line-list class="statuslist"></area-summary-line-list>
+        <ha-form class="statusform"></ha-form>
       </div>
       <div class="pane heading-pane" hidden>
         <div class="notice off" hidden>Not shown right now: Show sensors is on, so the sensors are shown instead.</div>
@@ -1023,6 +1077,7 @@ class AreaSummaryCardEditor extends HTMLElement {
           <button class="iconbtn headdelete" title="Remove the card"><ha-icon icon="mdi:delete"></ha-icon></button>
         </div>
         <div class="headbody"></div>
+        <ha-form class="headform"></ha-form>
       </div>`;
     for (const t of this.shadowRoot.querySelectorAll(".tab")) {
       t.addEventListener("click", () => {
@@ -1033,13 +1088,19 @@ class AreaSummaryCardEditor extends HTMLElement {
     const q = (sel) => this.shadowRoot.querySelector(sel);
     this._mainForm = q(".mainform");
     this._sensorsForm = q(".sensorsform");
-    for (const f of [this._mainForm, this._sensorsForm]) {
+    this._statusForm = q(".statusform");
+    this._headForm = q(".headform");
+    for (const f of [this._mainForm, this._sensorsForm, this._statusForm, this._headForm]) {
       f.computeLabel = this._computeLabel;
       f.computeHelper = this._computeHelper;
       if (this._hass) f.hass = this._hass;
     }
     this._mainForm.schema = this._mainSchema();
     this._sensorsForm.schema = this._sensorsSchema();
+    this._statusForm.schema = this._statusSchema();
+    this._headForm.schema = this._headSchema();
+    this._statusForm.addEventListener("value-changed", (ev) => this._optionsChanged(ev, AS_STATUS_KEYS));
+    this._headForm.addEventListener("value-changed", (ev) => this._optionsChanged(ev, AS_HEAD_KEYS));
     this._mainForm.addEventListener("value-changed", (ev) => this._optionsChanged(ev, AS_MAIN_KEYS));
     this._sensorsForm.addEventListener("value-changed", (ev) => this._optionsChanged(ev, AS_SENSOR_KEYS));
     this._sensorList = q(".sensorlist");
@@ -1069,7 +1130,7 @@ class AreaSummaryCardEditor extends HTMLElement {
   }
 
   _headCard() {
-    const c = this._config.heading_card !== undefined ? this._config.heading_card : this._config.above;
+    const c = this._config.heading_card;
     return c && typeof c === "object" ? c : null;
   }
 
@@ -1089,7 +1150,6 @@ class AreaSummaryCardEditor extends HTMLElement {
     const data = {};
     for (const key of keys) {
       let v = this._config[key];
-      if (key === "icon" && v === undefined) v = this._config.name_icon; /* old name */
       if (v === undefined || v === null) v = AS_DEFAULTS[key];
       if (v !== undefined) data[key] = v;
     }
@@ -1098,7 +1158,7 @@ class AreaSummaryCardEditor extends HTMLElement {
   }
 
   _sensors() {
-    const raw = this._config.sensors !== undefined ? this._config.sensors : this._config.chips;
+    const raw = this._config.sensors;
     if (raw === undefined || raw === null) return [];
     return Array.isArray(raw) ? raw : [raw];
   }
@@ -1110,6 +1170,8 @@ class AreaSummaryCardEditor extends HTMLElement {
   _refresh() {
     this._mainForm.data = this._optionData(AS_MAIN_KEYS);
     this._sensorsForm.data = this._optionData(AS_SENSOR_KEYS);
+    this._statusForm.data = this._optionData(AS_STATUS_KEYS);
+    this._headForm.data = this._optionData(AS_HEAD_KEYS);
     this._sensorList.lines = this._sensors();
     this._statusList.lines = this._status();
     this._renderHeading();
@@ -1117,15 +1179,13 @@ class AreaSummaryCardEditor extends HTMLElement {
   }
 
   _status() {
-    const raw = this._config.status !== undefined ? this._config.status : this._config.below;
+    const raw = this._config.status;
     if (raw === undefined || raw === null) return [];
     return Array.isArray(raw) ? raw : [raw];
   }
 
   _listChanged(key, lines) {
     const out = { ...this._config };
-    if (key === "sensors") delete out.chips;
-    else delete out.below;
     if (lines.length) out[key] = lines;
     else delete out[key];
     this._fire(out);
@@ -1136,7 +1196,6 @@ class AreaSummaryCardEditor extends HTMLElement {
     const value = ev.detail && ev.detail.value;
     if (!value) return;
     const out = { ...this._config };
-    if (keys.includes("icon")) delete out.name_icon;
     for (const key of keys) delete out[key];
     for (const key of keys) {
       const v = value[key];
@@ -1247,7 +1306,6 @@ class AreaSummaryCardEditor extends HTMLElement {
 
   _headChanged(card) {
     const out = { ...this._config };
-    delete out.above;
     if (card) out.heading_card = card;
     else delete out.heading_card;
     if (!card) this._headEmitted = null;

@@ -2,11 +2,11 @@
 
 [![CI](https://github.com/wmandra/lovelace-area-summary-card/actions/workflows/ci.yml/badge.svg)](https://github.com/wmandra/lovelace-area-summary-card/actions/workflows/ci.yml)
 
-A large headline with an optional card above it and one or more lines below. It is the text block for a room page or a welcome page: the area's name in big type, a weather card or a temperature above it, and a status line or two under it.
+A large headline with sensors or a card above it and status lines below. It is the text block for a room page or a welcome page: the area's name in big type, a weather card or a temperature above it, and a status line or two under it.
 
 - **Headline:** an area's name, or your own text. The text can be a template, so a greeting can follow the time of day.
-- **Above:** either any card (a weather card, say) or a row of small readout chips, not both.
-- **Below:** each line is an entity's state, an entity attribute, or a template. Each line can have its own tap action.
+- **Above the name:** a row of small sensors, or any card (a weather card, say). Both can be set up; `show_sensors` picks which one is shown.
+- **Status lines:** each line is an entity's state, an entity attribute, or a template. Each line can have its own tap action.
 
 Everything is drawn inside the card, so sizes and backgrounds are options and CSS variables, with no card-mod needed. The background is transparent and the height is automatic.
 
@@ -45,7 +45,7 @@ A welcome page with a weather card above, a greeting, and a status line that ope
 
 ```yaml
 type: custom:area-summary-card
-above:
+heading_card:
   type: custom:simple-weather-card
   entity: weather.kteb_daynight
 name: |-
@@ -74,18 +74,19 @@ status:
 | --- | --- | --- |
 | `area` | | An area id. The headline shows the area's name. |
 | `name` | | The headline text. Wins over `area`. Plain text, or a template (anything with `{{`, `{%` or `{#` is rendered by Home Assistant and updates live). `""` shows no headline. With neither `area` nor `name` there is no headline. |
-| `heading_card` | | (Old name: `above`, still works.) Any card configuration, shown above the name. It gets the same `hass` as this card. Both `heading_card` and `sensors` can be configured; `show_sensors` picks which one is shown. |
-| `show_sensors` | `true` | `true` shows the sensors above the name, `false` shows the `heading_card` there instead (the sensors stay in the config, unused). Without `show_sensors`, the sensors show, except that a config with a card and no sensors (from before this option existed) shows its card. |
-| `sensors` | `[]` | (Old name: `chips`, still works.) A row of small readouts above the name. Same entries as the status lines (see below), shown in a row that wraps. A single mapping or a bare entity id also works. |
-| `status` | `[]` | (Old name: `below`, still works.) A list of status lines under the name (see below). A single mapping or a bare entity id also works. |
+| `heading_card` | | Any card configuration, shown above the name. It gets the same `hass` as this card. Both `heading_card` and `sensors` can be configured; `show_sensors` picks which one is shown. |
+| `show_sensors` | `true` | `true` shows the sensors above the name, `false` shows the `heading_card` there instead (the sensors stay in the config, unused). Without `show_sensors`, the sensors show, except that a config with a card and no sensors shows the card. |
+| `sensors` | `[]` | A row of small readouts above the name. Same entries as the status lines (see below), shown in a row that wraps. A single mapping or a bare entity id also works. |
+| `status` | `[]` | A list of status lines under the name (see below). A single mapping or a bare entity id also works. |
 | `tap_action` | `none` | What tapping the headline does. Any Home Assistant action, for example `navigate`. |
 | `align` | `left` | `left`, `center` or `right`. |
 | `vertical_align` | `top` | `top`, `center`, `bottom` or `name`. Where the content sits when the card is taller than it needs to be. `name` keeps the name at the exact vertical middle of the card, with the chips or card above and the lines below growing outward, so the name is at the same height on every page whatever else the card shows. The card is only taller when you give it rows in the layout options (`grid_options: rows: 4`); with `rows: auto` it fits its content and this makes no difference. |
-| `above_width` | full width | Width of the card above: a number (pixels) or any CSS length such as `300px` or `50%`. A narrower card follows `align`. |
-| `icon` | none | (Old name: `name_icon`, still works.) An icon shown before the headline, for example `mdi:weather-lightning`. `area` uses the area's own icon (hidden if the area has none). Size follows `name_size`; colour and size can be set with `--area-summary-card-name-icon-color` and `--area-summary-card-name-icon-size`. |
+| `heading_width` | full width | Width of the heading card: a number (pixels) or any CSS length such as `300px` or `50%`. A narrower card follows `align`. |
+| `sensor_width` | full width | Width of the row of sensors, same units. A narrower row follows `align`. |
+| `icon` | none | An icon shown before the headline, for example `mdi:weather-lightning`. `area` uses the area's own icon (hidden if the area has none). Size follows `name_size`; colour and size can be set with `--area-summary-card-name-icon-color` and `--area-summary-card-name-icon-size`. |
 | `name_size` | `60px` | Headline size. A number (pixels) or any CSS length. |
-| `below_size` | `18px` | Size of the lines below. |
-| `below_max_height` | no limit | Maximum height of the lines below: a number (pixels) or any CSS length. Taller content scrolls inside the card. |
+| `status_size` | `18px` | Size of the status lines. |
+| `status_max_height` | no limit | Maximum height of the status lines: a number (pixels) or any CSS length. Taller content scrolls inside the card. |
 | `chip_size` | `14px` | Size of the sensors. |
 | `sensor_tap_action` | `none` | The tap action for every sensor that has no `tap_action` of its own. `more-info` opens that sensor's entity. |
 | `line_height` | `1.1` | Headline line height. |
@@ -119,7 +120,7 @@ status:
 
 `{Field}` is replaced by that field of each item (an item that is plain text or a number is `{value}`). Each row has its own icon and the line's `tap_action`. `empty` is the one row shown when the list is empty; leave it out to show nothing. It updates with the entity, and needs an `entity` and an `attribute`. For anything beyond filling in fields, use a `template` line.
 
-Chips and lines take the same options. An entry needs an `entity` or a `template`. A missing entity shows `entity_id not found`. A template that fails shows `Template error`.
+Sensors and status lines take the same options. An entry needs an `entity` or a `template`. A missing entity shows `entity_id not found`. A template that fails shows `Template error`.
 
 ### Templates
 
@@ -127,9 +128,9 @@ Templates run in Home Assistant, so they update on their own when the entities t
 
 ## Styling
 
-CSS variables (card-mod or a theme): `--area-summary-card-text-color`, `--area-summary-card-font-family`, `--area-summary-card-padding` (default `0 16px`), `--area-summary-card-gap`, `--area-summary-card-chip-size`, `--area-summary-card-chip-weight`, `--area-summary-card-chip-gap`, `--area-summary-card-name-size`, `--area-summary-card-name-weight`, `--area-summary-card-name-letter-spacing`, `--area-summary-card-line-height`, `--area-summary-card-below-size`, `--area-summary-card-below-weight`, `--area-summary-card-line-gap`, `--area-summary-card-label-opacity`, `--area-summary-card-icon-color`.
+CSS variables (card-mod or a theme): `--area-summary-card-text-color`, `--area-summary-card-font-family`, `--area-summary-card-padding` (default `0 16px`), `--area-summary-card-gap`, `--area-summary-card-chip-size`, `--area-summary-card-chip-weight`, `--area-summary-card-chip-gap`, `--area-summary-card-name-size`, `--area-summary-card-name-weight`, `--area-summary-card-name-letter-spacing`, `--area-summary-card-line-height`, `--area-summary-card-status-size`, `--area-summary-card-status-weight`, `--area-summary-card-line-gap`, `--area-summary-card-label-opacity`, `--area-summary-card-icon-color`.
 
-The `name_size`, `below_size` and `line_height` options set the matching variables on the card, so they win over a theme value.
+The `name_size`, `status_size` and `line_height` options set the matching variables on the card, so they win over a theme value.
 
 ## Layout
 
@@ -149,4 +150,11 @@ MIT
 
 ## Editor
 
-The visual editor has four tabs: Main, Sensors, Heading and Status. **Main** has the area, then collapsible Content (name, icon), Appearance (alignment, vertical alignment, name size, line height) and Interactions (tap action). **Sensors** lists each sensor as its own row: an entity picker, a drag handle to reorder, an X to remove and a pencil that opens that sensor's own editor with a back button (entity, icon or the entity's own icon, label, attribute, before and after the value, template, and a collapsible Interactions with the tap action; a code switch shows the sensor as YAML). Below the list are collapsible Appearance (sensor size) and Interactions (the tap action for all sensors). A collapsible Features group on Main holds `show_sensors`: the Sensors and Heading tabs are always there and both can be set up; the switch only decides which one is shown, and the other tab says it is not shown right now. The Heading tab is where the `heading_card` is chosen with the card picker and edited with the card's own visual editor (with a code switch and a delete button). **Status** lists the status lines the same way, with the same per-row editor plus the repeat-for-each-item fields (`for_each` and `empty`). The other options (`above_width`, `below_size`, `below_max_height`) are left to the code editor and are never touched by the visual one.
+The visual editor has four tabs: Main, Sensors, Heading and Status.
+
+- **Main:** the area, then collapsible Content (name, icon), Features (`show_sensors`), Appearance (alignment, vertical alignment, name size, line height) and Interactions (tap action).
+- **Sensors:** each sensor is its own row: an entity picker, a drag handle to reorder, an X to remove and a pencil that opens that sensor's own editor with a back button (entity, icon or the entity's own icon, label, attribute, before and after the value, template, and a collapsible Interactions with the tap action; a code switch shows the sensor as YAML). Below the list are collapsible Appearance (sensor size and width) and Interactions (the tap action for all sensors).
+- **Heading:** the `heading_card`, chosen with the card picker and edited with the card's own visual editor (with a code switch and a delete button), and a collapsible Appearance with its width.
+- **Status:** the status lines, as rows with the same per-row editor plus the repeat-for-each-item fields (`for_each` and `empty`), and a collapsible Appearance with the size and maximum height.
+
+The Sensors and Heading tabs are always there and both can be set up; `show_sensors` only decides which one is shown, and the other tab says it is not shown right now.

@@ -101,7 +101,7 @@ def run():
         # 5. Lines below: entity, attribute, label, prefix and suffix.
         make({
             "name": "Home",
-            "below": [
+            "status": [
                 {"entity": "sensor.humidity"},
                 {"entity": "binary_sensor.problem", "attribute": "status", "label": "Status"},
                 {"entity": "sensor.alarm", "prefix": "Alarm: ", "suffix": "."},
@@ -116,7 +116,7 @@ def run():
         check("lines are shown", hidden(".lines") is False)
 
         # 6. Missing entity, missing attribute, template line.
-        make({"below": [{"entity": "sensor.nope"}, {"entity": "sensor.humidity", "attribute": "nothing"}, {"template": "{{ 'x' }}"}]})
+        make({"status": [{"entity": "sensor.nope"}, {"entity": "sensor.humidity", "attribute": "nothing"}, {"template": "{{ 'x' }}"}]})
         lines = js(f"[...{sr}.querySelectorAll('.line')].map(l => [l.querySelector('.value').textContent, l.hidden])")
         check("a missing entity is named", lines[0][0] == "sensor.nope not found", lines)
         check("a missing attribute hides the line", lines[1] == ["", True], lines)
@@ -124,56 +124,56 @@ def run():
         lines = js(f"[...{sr}.querySelectorAll('.line')].map(l => l.querySelector('.value').textContent)")
         check("a template line shows its result", lines[2] == "Humidity is good at 50%", lines)
         check("each template line subscribes separately", js("window.subs.length") == 1, js("window.subs.length"))
-        make({"below": [{"template": "{{ x }}"}]})
+        make({"status": [{"template": "{{ x }}"}]})
         js("window.push(0, '\\n A\\nB \\n')")
         check("a template line trims its edges", js(f"{sr}.querySelector('.value').textContent") == "A\nB", js(f"{sr}.querySelector('.value').textContent"))
         check("new lines in a line stay as line breaks", js(f"getComputedStyle({sr}.querySelector('.value')).whiteSpace") == "pre-line")
 
         # 6b. Name icon.
-        make({"name": "Alerts", "name_icon": "mdi:alert"})
+        make({"name": "Alerts", "icon": "mdi:alert"})
         check("name icon shows", js(f"{sr}.querySelector('.nameicon').getAttribute('icon')") == "mdi:alert" and js(f"{sr}.querySelector('.nameicon').hidden") is False)
         make({"name": "Alerts"})
         check("no name icon is hidden", js(f"{sr}.querySelector('.nameicon').hidden") is True)
-        make({"name": "", "name_icon": "mdi:alert"})
+        make({"name": "", "icon": "mdi:alert"})
         check("icon hides with an empty name", js(f"{sr}.querySelector('.namerow').hidden") is True)
-        make({"area": "great_room", "name_icon": "area"})
+        make({"area": "great_room", "icon": "area"})
         check("area icon is hidden when the area has none", js(f"{sr}.querySelector('.nameicon').hidden") is True)
 
         # 6c. for_each rows.
         js("""(() => { window.states['sensor.alerts'] = { state: '2', attributes: { Alerts: [{ Event: 'Flood', Headline: 'Watch' }, { Event: 'Wind', Headline: 'Advisory' }] } }; })()""")
-        make({"below": [{"entity": "sensor.alerts", "attribute": "Alerts", "for_each": "{Event}: {Headline}", "icon": "mdi:alert", "empty": "None"}, {"entity": "sensor.humidity"}]})
+        make({"status": [{"entity": "sensor.alerts", "attribute": "Alerts", "for_each": "{Event}: {Headline}", "icon": "mdi:alert", "empty": "None"}, {"entity": "sensor.humidity"}]})
         rows = js(f"[...{sr}.querySelectorAll('.line')].map(l => [l.querySelector('.value').textContent, !!l.querySelector('.icon')])")
         check("for_each makes a row per item, in place", rows[0] == ["Flood: Watch", True] and rows[1] == ["Wind: Advisory", True] and len(rows) == 3 and rows[2][1] is False, rows)
         js("""(() => { window.states['sensor.alerts'] = { state: '0', attributes: { Alerts: [] } }; document.querySelector('area-summary-card').hass = makeHass(); })()""")
         rows = js(f"[...{sr}.querySelectorAll('.line')].map(l => l.querySelector('.value').textContent)")
         check("for_each shows the empty text", rows[0] == "None" and len(rows) == 2, rows)
         js("""(() => { window.states['sensor.alerts'] = { state: '1', attributes: { Alerts: ['a'] } }; document.querySelector('area-summary-card').hass = makeHass(); })()""")
-        make({"below": [{"entity": "sensor.alerts", "attribute": "Alerts", "for_each": "{value}!"}]})
+        make({"status": [{"entity": "sensor.alerts", "attribute": "Alerts", "for_each": "{value}!"}]})
         check("plain items use {value}", js(f"{sr}.querySelector('.value').textContent") == "a!")
-        make({"below": [{"entity": "sensor.alerts", "attribute": "Alerts", "for_each": "{x}"}]})
+        make({"status": [{"entity": "sensor.alerts", "attribute": "Alerts", "for_each": "{x}"}]})
         check("for_each hides when nothing is left", js(f"{sr}.querySelectorAll('.line').length") == 0)
-        err = js("""(() => { try { document.createElement('area-summary-card').setConfig({ below: [{ entity: 'sensor.a', for_each: '{x}' }] }); return ''; } catch (e) { return e.message; } })()""")
+        err = js("""(() => { try { document.createElement('area-summary-card').setConfig({ status: [{ entity: 'sensor.a', for_each: '{x}' }] }); return ''; } catch (e) { return e.message; } })()""")
         check("for_each needs an attribute", "attribute" in err, err)
 
         # 6d. Maximum height of the lines.
-        make({"below": ["sensor.humidity", "sensor.humidity", "sensor.humidity"], "below_max_height": 30})
+        make({"status": ["sensor.humidity", "sensor.humidity", "sensor.humidity"], "status_max_height": 30})
         mh = js(f"(() => {{ const l = {sr}.querySelector('.lines'); const cs = getComputedStyle(l); return [cs.maxHeight, cs.overflowY, l.scrollHeight > l.clientHeight]; }})()")
-        check("below_max_height limits and scrolls the lines", mh == ["30px", "auto", True], mh)
+        check("status_max_height limits and scrolls the lines", mh == ["30px", "auto", True], mh)
 
         # 6e. label: auto.
         js("""(() => { window.states['sensor.humidity'].attributes.friendly_name = 'Indoor humidity'; })()""")
-        make({"below": [{"entity": "sensor.humidity", "label": "auto"}, {"entity": "sensor.nope", "label": "auto"}], "chips": []})
+        make({"status": [{"entity": "sensor.humidity", "label": "auto"}, {"entity": "sensor.nope", "label": "auto"}], "sensors": []})
         labs = js(f"[...{sr}.querySelectorAll('.line')].map(l => [l.querySelector('.label').textContent, l.querySelector('.label').hidden])")
         check("label auto uses the friendly name", labs[0] == ["Indoor humidity", False] and labs[1][1] is True, labs)
 
         # 7. Lines follow state changes.
-        make({"below": [{"entity": "sensor.humidity"}]})
+        make({"status": [{"entity": "sensor.humidity"}]})
         js("""(() => { window.states['sensor.humidity'] = { state: '61', attributes: { unit_of_measurement: '%' } };
               document.querySelector('area-summary-card').hass = makeHass(); })()""")
         check("a new hass updates the line", js(f"{sr}.querySelector('.value').textContent") == "61 %")
 
         # 8. Above card.
-        make({"above": {"type": "custom:stub-weather", "entity": "weather.x"}, "name": "Hi"})
+        make({"heading_card": {"type": "custom:stub-weather", "entity": "weather.x"}, "name": "Hi"})
         check("above card is created with its config", js("window.created") == {"type": "custom:stub-weather", "entity": "weather.x"}, js("window.created"))
         check("above card is mounted", "stub:custom:stub-weather" in js(f"{sr}.querySelector('.above').textContent"))
         check("above card receives hass", js("window.stubHass") >= 1, js("window.stubHass"))
@@ -181,7 +181,7 @@ def run():
         check("without an above card nothing is mounted", js(f"{sr}.querySelector('.above').children.length") == 0)
 
         # 9. Tap actions.
-        make({"name": "Hi", "below": [{"entity": "binary_sensor.problem", "tap_action": {"action": "navigate", "navigation_path": "problems"}}, {"entity": "sensor.alarm"}]})
+        make({"name": "Hi", "status": [{"entity": "binary_sensor.problem", "tap_action": {"action": "navigate", "navigation_path": "problems"}}, {"entity": "sensor.alarm"}]})
         check("headline is not tappable by default", js(f"{sr}.querySelector('.name').classList.contains('tappable')") is False)
         check("a line with an action is tappable", js(f"{sr}.querySelectorAll('.line')[0].classList.contains('tappable')") is True)
         check("a line without an action is not tappable", js(f"{sr}.querySelectorAll('.line')[1].classList.contains('tappable')") is False)
@@ -198,13 +198,13 @@ def run():
         check("action none is not tappable", js(f"{sr}.querySelector('.name').classList.contains('tappable')") is False)
 
         # 10. Sizes and alignment.
-        make({"name": "Hi", "below": ["sensor.humidity"]})
+        make({"name": "Hi", "status": ["sensor.humidity"]})
         sizes = js(f"[getComputedStyle({sr}.querySelector('.name')).fontSize, getComputedStyle({sr}.querySelector('.line')).fontSize]")
         check("default sizes are 60px and 18px", sizes == ["60px", "18px"], sizes)
-        make({"name": "Hi", "below": ["sensor.humidity"], "name_size": 40, "below_size": "1.5em", "line_height": 1.3})
+        make({"name": "Hi", "status": ["sensor.humidity"], "name_size": 40, "status_size": "1.5em", "line_height": 1.3})
         sizes = js(f"[getComputedStyle({sr}.querySelector('.name')).fontSize, getComputedStyle({sr}.querySelector('.name')).lineHeight]")
         check("name_size and line_height apply", sizes == ["40px", "52px"], sizes)
-        check("below_size applies", js(f"getComputedStyle({sr}.querySelector('.line')).fontSize") != "18px")
+        check("status_size applies", js(f"getComputedStyle({sr}.querySelector('.line')).fontSize") != "18px")
         make({"name": "Hi", "align": "center"})
         check("align center", js(f"getComputedStyle({sr}.querySelector('.root')).alignItems") == "center")
         make({"name": "Hi", "align": "right"})
@@ -233,11 +233,11 @@ def run():
             make({"name": "Hi", "vertical_align": "name", **cfg})
             return js(f"(() => {{ const h = document.getElementById('host').getBoundingClientRect(); const r = {sr}.querySelector('.name').getBoundingClientRect(); return [r.top - h.top + r.height / 2, h.height / 2]; }})()")
         ys = [name_top({}),
-              name_top({"below": [{"template": "one"}]}),
-              name_top({"chips": [{"template": "a"}, {"template": "b"}]}),
-              name_top({"chips": [{"template": "a"}], "below": [{"template": "x"}, {"template": "y"}]})]
+              name_top({"status": [{"template": "one"}]}),
+              name_top({"sensors": [{"template": "a"}, {"template": "b"}]}),
+              name_top({"sensors": [{"template": "a"}], "status": [{"template": "x"}, {"template": "y"}]})]
         check("vertical_align name centers the name", all(abs(y[0] - y[1]) < 2 for y in ys), ys)
-        make({"name": "Hi", "vertical_align": "name", "chips": [{"template": "a"}], "below": [{"template": "x"}]})
+        make({"name": "Hi", "vertical_align": "name", "sensors": [{"template": "a"}], "status": [{"template": "x"}]})
         o = js(f"(() => {{ const q = s => {sr}.querySelector(s).getBoundingClientRect(); return [q('.chips').bottom <= q('.name').top + 1, q('.lines').top >= q('.name').bottom - 1]; }})()")
         check("chips stay above and lines below the name", o == [True, True], o)
         js("document.getElementById('host').style.height = ''")
@@ -245,19 +245,19 @@ def run():
         check("without extra height the card is as tall as its content", js(f"document.querySelector('area-summary-card').getBoundingClientRect().height") < 120, js(f"document.querySelector('area-summary-card').getBoundingClientRect().height"))
 
         # 10c. Width of the card above.
-        wcfg = {"above": {"type": "custom:stub-weather"}, "name": "Hi"}
+        wcfg = {"heading_card": {"type": "custom:stub-weather"}, "name": "Hi"}
         make(wcfg)
         check("the card above takes the full width by default", js(f"{sr}.querySelector('.above').getBoundingClientRect().width") > 500)
-        make({**wcfg, "above_width": 300})
-        check("above_width limits the card above", js(f"{sr}.querySelector('.above').getBoundingClientRect().width") == 300)
-        make({**wcfg, "above_width": "50%"})
-        check("above_width takes any CSS length", abs(js(f"{sr}.querySelector('.above').getBoundingClientRect().width") - 284) < 20)
-        make({**wcfg, "above_width": 300, "align": "right"})
+        make({**wcfg, "heading_width": 300})
+        check("heading_width limits the card above", js(f"{sr}.querySelector('.above').getBoundingClientRect().width") == 300)
+        make({**wcfg, "heading_width": "50%"})
+        check("heading_width takes any CSS length", abs(js(f"{sr}.querySelector('.above').getBoundingClientRect().width") - 284) < 20)
+        make({**wcfg, "heading_width": 300, "align": "right"})
         right = js(f"(() => {{ const a = {sr}.querySelector('.above').getBoundingClientRect(); const r = {sr}.querySelector('.root').getBoundingClientRect(); return r.right - 16 - a.right; }})()")
         check("a narrow card above follows the alignment", abs(right) < 2, right)
 
         # 10d. Icons on the lines.
-        make({"below": [{"entity": "sensor.humidity", "icon": "mdi:water-percent"}, {"entity": "sensor.humidity", "icon": "auto"}, {"entity": "sensor.nope", "icon": "auto"}, {"entity": "sensor.alarm"}]})
+        make({"status": [{"entity": "sensor.humidity", "icon": "mdi:water-percent"}, {"entity": "sensor.humidity", "icon": "auto"}, {"entity": "sensor.nope", "icon": "auto"}, {"entity": "sensor.alarm"}]})
         icons = js(f"[...{sr}.querySelectorAll('.line')].map(l => { '{' } const i = l.querySelector('.icon'); return i ? [i.tagName.toLowerCase(), i.getAttribute('icon'), i.hidden] : null; {'}'})")
         check("a line shows its icon", icons[0] == ["ha-icon", "mdi:water-percent", False], icons)
         check("icon auto uses the state icon", icons[1][0] == "ha-state-icon" and icons[1][2] is False, icons)
@@ -267,7 +267,7 @@ def run():
         check("the state icon gets the state object", st == "61", st)
 
         # 10e. Chips above the name.
-        make({"name": "Hi", "chips": [
+        make({"name": "Hi", "sensors": [
             {"entity": "sensor.humidity", "icon": "mdi:water-percent"},
             {"entity": "sensor.alarm", "icon": "auto", "label": "Alarm"},
             {"template": "{{ 1 }} lx", "tap_action": {"action": "navigate", "navigation_path": "energy"}},
@@ -286,30 +286,30 @@ def run():
         row = js(f"getComputedStyle({sr}.querySelector('.chips')).flexDirection")
         check("chips sit in a row", row == "row", row)
         check("default chip size is 14px", js(f"getComputedStyle({sr}.querySelector('.chip')).fontSize") == "14px")
-        make({"name": "Hi", "chips": ["sensor.humidity"], "chip_size": 20})
+        make({"name": "Hi", "sensors": ["sensor.humidity"], "chip_size": 20})
         check("chip_size applies", js(f"getComputedStyle({sr}.querySelector('.chip')).fontSize") == "20px")
-        make({"name": "Hi", "chips": ["sensor.humidity"], "align": "center"})
+        make({"name": "Hi", "sensors": ["sensor.humidity"], "align": "center"})
         check("chips follow the alignment", js(f"getComputedStyle({sr}.querySelector('.chips')).justifyContent") == "center")
         make({"name": "Hi"})
         check("no chips, no chip row", hidden(".chips") is True)
-        make({"name": "Hi", "chips": ["sensor.nope"]})
+        make({"name": "Hi", "sensors": ["sensor.nope"]})
         check("a missing chip entity is named", js(f"{sr}.querySelector('.chip .value').textContent") == "sensor.nope not found")
 
         # 11. Config checks.
         def rejects(config):
             return js("""(c) => { try { document.createElement('area-summary-card').setConfig(c); return false; } catch (e) { return true; } }""", config)
 
-        check("above needs a type", rejects({"above": {"entity": "x"}}))
-        check("above must be a mapping", rejects({"above": "weather"}))
-        check("a line needs an entity or a template", rejects({"below": [{"label": "x"}]}))
-        check("a line must be a string or mapping", rejects({"below": [3]}))
+        check("above needs a type", rejects({"heading_card": {"entity": "x"}}))
+        check("above must be a mapping", rejects({"heading_card": "weather"}))
+        check("a line needs an entity or a template", rejects({"status": [{"label": "x"}]}))
+        check("a line must be a string or mapping", rejects({"status": [3]}))
         check("align is checked", rejects({"align": "middle"}))
-        check("above and chips together are fine (the sensors show)", not rejects({"above": {"type": "custom:stub-weather"}, "chips": ["sensor.humidity"]}))
-        check("an empty chips list with above is fine", not rejects({"above": {"type": "custom:stub-weather"}, "chips": []}))
-        check("a chip needs an entity or a template", rejects({"chips": [{"icon": "mdi:x"}]}))
+        check("above and chips together are fine (the sensors show)", not rejects({"heading_card": {"type": "custom:stub-weather"}, "sensors": ["sensor.humidity"]}))
+        check("an empty chips list with above is fine", not rejects({"heading_card": {"type": "custom:stub-weather"}, "sensors": []}))
+        check("a chip needs an entity or a template", rejects({"sensors": [{"icon": "mdi:x"}]}))
         check("vertical_align is checked", rejects({"vertical_align": "middle"}))
-        check("above_width must be a length", rejects({"above_width": {}}))
-        check("a single mapping for below is accepted", not rejects({"below": {"entity": "sensor.humidity"}}))
+        check("heading_width must be a length", rejects({"heading_width": {}}))
+        check("a single mapping for below is accepted", not rejects({"status": {"entity": "sensor.humidity"}}))
         check("a minimal config is accepted", not rejects({}))
         check("not a mapping is rejected", js("""() => { try { document.createElement('area-summary-card').setConfig(null); return false; } catch (e) { return true; } }"""))
 
@@ -323,8 +323,6 @@ def run():
         check("icon shows the icon next to the name", js(f"{sr}.querySelector('.nameicon').getAttribute('icon')") == "mdi:alert")
         make({"name": "Hi", "sensors": ["sensor.humidity", {"entity": "sensor.temp"}]})
         check("sensors shows the sensor row", js(f"{sr}.querySelectorAll('.chip').length") == 2)
-        make({"name": "Hi", "chips": ["sensor.humidity"]})
-        check("the old chips name still works", js(f"{sr}.querySelectorAll('.chip').length") == 1)
         make({"name": "Hi", "sensors": ["sensor.humidity", {"entity": "sensor.temp", "tap_action": {"action": "none"}}], "sensor_tap_action": {"action": "more-info"}})
         tap = js(f"[...{sr}.querySelectorAll('.chip')].map(c => c.classList.contains('tappable'))")
         check("sensor_tap_action applies to sensors without their own", tap[0] is True, tap)
@@ -336,8 +334,6 @@ def run():
         # 12c. heading_card and show_sensors.
         make({"name": "Hi", "heading_card": {"type": "custom:stub-weather"}})
         check("heading_card shows the card above the name", js(f"{sr}.querySelector('.above').children.length") == 1)
-        make({"name": "Hi", "above": {"type": "custom:stub-weather"}})
-        check("the old above name still works", js(f"{sr}.querySelector('.above').children.length") == 1)
         make({"name": "Hi", "sensors": ["sensor.humidity"], "heading_card": {"type": "custom:stub-weather"}, "show_sensors": False})
         check("show_sensors off shows the card and hides the sensors", js(f"{sr}.querySelector('.above').children.length") == 1 and js(f"{sr}.querySelectorAll('.chip').length") == 0)
         make({"name": "Hi", "sensors": ["sensor.humidity"], "heading_card": {"type": "custom:stub-weather"}, "show_sensors": True})
@@ -350,7 +346,7 @@ def run():
         js("""() => {
           customElements.define('ha-sortable', class extends HTMLElement {});
           const ed = document.createElement('area-summary-card-editor');
-          ed.setConfig({ type: 'custom:area-summary-card', name: 'Hi', name_icon: 'mdi:home', below: [{ entity: 'sensor.humidity' }], above_width: '50%', chips: ['sensor.humidity', { entity: 'sensor.temp', label: 'T' }] });
+          ed.setConfig({ type: 'custom:area-summary-card', name: 'Hi', icon: 'mdi:home', status: [{ entity: 'sensor.humidity' }], heading_width: '50%', sensors: ['sensor.humidity', { entity: 'sensor.temp', label: 'T' }] });
           window.ed = ed;
           window.events = [];
           ed.addEventListener('config-changed', (e) => window.events.push(e.detail.config));
@@ -370,15 +366,15 @@ def run():
         check("Main shows defaults, the name and the old icon", d["align"] == "left" and d["name_size"] == "60px" and d["name"] == "Hi" and d["icon"] == "mdi:home", d)
         js(f"{sh}.querySelector('.mainform').dispatchEvent(new CustomEvent('value-changed', {{ detail: {{ value: {{ ...{sh}.querySelector('.mainform').data, align: 'center', name_size: '60px', name: 'Hello' }} }} }}))")
         ev = js("window.events[window.events.length - 1]")
-        check("Main saves only changed values and keeps everything else", ev.get("align") == "center" and ev.get("name") == "Hello" and "name_size" not in ev and ev["below"] == [{"entity": "sensor.humidity"}] and ev["above_width"] == "50%", ev)
-        check("the old name_icon becomes icon", ev.get("icon") == "mdi:home" and "name_icon" not in ev, ev)
+        check("Main saves only changed values and keeps everything else", ev.get("align") == "center" and ev.get("name") == "Hello" and "name_size" not in ev and ev["status"] == [{"entity": "sensor.humidity"}] and ev["heading_width"] == "50%", ev)
+        check("Main keeps the icon", ev.get("icon") == "mdi:home", ev)
 
         js(f"{sh}.querySelector('.tab.sensors').click()")
         check("the Sensors tab shows", js(f"{sh}.querySelector('.main-pane').hidden && !{sh}.querySelector('.sensors-pane').hidden"))
         ents = js(f"[...{sl}.querySelectorAll('.list .picker')].map(p => p.value)")
         check("each sensor is its own row with an entity picker", ents == ["sensor.humidity", "sensor.temp"], ents)
         sg = js(f"{sh}.querySelector('.sensorsform').schema.map(g => [g.title, g.schema.map(s => s.name)])")
-        check("Sensors: Appearance and Interactions below the list", sg == [["Appearance", ["chip_size"]], ["Interactions", ["sensor_tap_action"]]], sg)
+        check("Sensors: Appearance and Interactions below the list", sg == [["Appearance", ["chip_size", "sensor_width"]], ["Interactions", ["sensor_tap_action"]]], sg)
 
         # edit a sensor: its own editor with a back button
         js(f"{sl}.querySelectorAll('.list .edit')[1].click()")
@@ -465,25 +461,25 @@ def run():
         check("the delete button removes the card", "heading_card" not in ev, ev)
         check("the picker comes back", js(f"!!{s3}.querySelector('.headbody hui-card-picker')"))
         # an older config with only an 'above' card opens on the Heading tab set up and migrates on save
-        js("""() => { const ed = document.createElement('area-summary-card-editor'); ed.setConfig({ type: 'custom:area-summary-card', above: { type: 'weather-forecast' } }); document.body.appendChild(ed); window.ed4 = ed; window.events4 = []; ed.addEventListener('config-changed', (e) => window.events4.push(e.detail.config)); }""")
+        js("""() => { const ed = document.createElement('area-summary-card-editor'); ed.setConfig({ type: 'custom:area-summary-card', heading_card: { type: 'weather-forecast' } }); document.body.appendChild(ed); window.ed4 = ed; window.events4 = []; ed.addEventListener('config-changed', (e) => window.events4.push(e.detail.config)); }""")
         s4 = "window.ed4.shadowRoot"
         check("an older card-only config marks the sensors as not shown", js(f"!{s4}.querySelector('.sensors-pane .notice.off').hidden"))
         check("and show_sensors reads as off", js(f"{s4}.querySelector('.mainform').data.show_sensors") is False)
         js(f"{s4}.querySelector('.tab.heading').click()")
         js(f"{s4}.querySelector('.headbody hui-card-element-editor').emit({{ type: 'weather-forecast', entity: 'weather.z' }})")
         ev = js("window.events4[window.events4.length - 1]")
-        check("the old above name becomes heading_card on save", "above" not in ev and ev["heading_card"]["entity"] == "weather.z", ev)
+        check("editing the card saves heading_card", ev["heading_card"]["entity"] == "weather.z", ev)
         js(f"{s4}.querySelector('.mainform').dispatchEvent(new CustomEvent('value-changed', {{ detail: {{ value: {{ ...{s4}.querySelector('.mainform').data, show_sensors: true }} }} }}))")
         ev = js("window.events4[window.events4.length - 1]")
         check("turning sensors on for a card-only config is written explicitly", ev.get("show_sensors") is True, ev)
 
         # Status: the lines below the name, with the same row editor.
-        js("""() => { const ed = document.createElement('area-summary-card-editor'); ed.setConfig({ type: 'custom:area-summary-card', below: ['sensor.humidity', { entity: 'sensor.nws_alerts', attribute: 'Alerts', for_each: '{Event}', empty: 'None' }] }); document.body.appendChild(ed); window.ed5 = ed; window.events5 = []; ed.addEventListener('config-changed', (e) => window.events5.push(e.detail.config)); }""")
+        js("""() => { const ed = document.createElement('area-summary-card-editor'); ed.setConfig({ type: 'custom:area-summary-card', status: ['sensor.humidity', { entity: 'sensor.nws_alerts', attribute: 'Alerts', for_each: '{Event}', empty: 'None' }] }); document.body.appendChild(ed); window.ed5 = ed; window.events5 = []; ed.addEventListener('config-changed', (e) => window.events5.push(e.detail.config)); }""")
         s5 = "window.ed5.shadowRoot"
         st = f"{s5}.querySelector('.statuslist').shadowRoot"
         js(f"{s5}.querySelector('.tab.status').click()")
         check("the Status tab shows its pane", js(f"!{s5}.querySelector('.status-pane').hidden"))
-        check("the old below lines show as status rows", js(f"[...{st}.querySelectorAll('.list .picker')].map(p => p.value)") == ["sensor.humidity", "sensor.nws_alerts"])
+        check("the status lines show as status rows", js(f"[...{st}.querySelectorAll('.list .picker')].map(p => p.value)") == ["sensor.humidity", "sensor.nws_alerts"])
         check("the Status list is titled", js(f"{st}.querySelector('.title').textContent") == "Status lines")
         js(f"{st}.querySelectorAll('.list .edit')[1].click()")
         check("the status row editor is titled", js(f"{st}.querySelector('.subtitle').textContent") == "Status line editor")
@@ -503,8 +499,32 @@ def run():
         # status and below on the card
         make({"name": "Hi", "status": [{"entity": "sensor.humidity"}]})
         check("status shows the lines", js(f"{sr}.querySelectorAll('.line').length") == 1)
-        make({"name": "Hi", "below": [{"entity": "sensor.humidity"}]})
-        check("the old below name still works", js(f"{sr}.querySelectorAll('.line').length") == 1)
+
+        # The old names are gone and say so.
+        for old, now in [("above", "heading_card"), ("chips", "sensors"), ("below", "status"), ("name_icon", "icon"), ("above_width", "heading_width"), ("below_size", "status_size"), ("below_max_height", "status_max_height")]:
+            msg = js("(k) => { try { document.createElement('area-summary-card').setConfig({ name: 'x', [k]: 'mdi:x' }); return ''; } catch (e) { return e.message; } }", old)
+            check(f"'{old}' is reported as renamed to '{now}'", now in msg and old in msg, msg)
+
+        # Widths: heading_width and sensor_width, and the editor places them.
+        make({"name": "Hi", "sensors": ["sensor.humidity"], "sensor_width": 120})
+        check("sensor_width limits the sensor row", js(f"{sr}.querySelector('.chips').getBoundingClientRect().width") <= 120.5)
+        check("sensor_width must be a length", rejects({"sensor_width": {}}))
+        js("""() => { const ed = document.createElement('area-summary-card-editor'); ed.setConfig({ type: 'custom:area-summary-card', status_size: '20px' }); document.body.appendChild(ed); window.ed6 = ed; window.events6 = []; ed.addEventListener('config-changed', (e) => window.events6.push(e.detail.config)); }""")
+        s6 = "window.ed6.shadowRoot"
+        hs = js(f"{s6}.querySelector('.headform').schema.map(g => [g.title, g.schema.map(s => s.name)])")
+        check("the Heading tab has an Appearance group with heading_width", hs == [["Appearance", ["heading_width"]]], hs)
+        ss = js(f"{s6}.querySelector('.statusform').schema.map(g => [g.title, g.schema.map(s => s.name)])")
+        check("the Status tab ends with an Appearance group", ss == [["Appearance", ["status_size", "status_max_height"]]], ss)
+        check("the Status appearance shows the saved size", js(f"{s6}.querySelector('.statusform').data.status_size") == "20px")
+        js(f"{s6}.querySelector('.statusform').dispatchEvent(new CustomEvent('value-changed', {{ detail: {{ value: {{ status_size: '18px', status_max_height: '120' }} }} }}))")
+        ev = js("window.events6[window.events6.length - 1]")
+        check("the Status appearance saves only non-defaults", "status_size" not in ev and ev["status_max_height"] == "120", ev)
+        js(f"{s6}.querySelector('.headform').dispatchEvent(new CustomEvent('value-changed', {{ detail: {{ value: {{ heading_width: '300' }} }} }}))")
+        ev = js("window.events6[window.events6.length - 1]")
+        check("heading_width is saved from the Heading tab", ev["heading_width"] == "300", ev)
+        js(f"{s6}.querySelector('.sensorsform').dispatchEvent(new CustomEvent('value-changed', {{ detail: {{ value: {{ sensor_width: '50%' }} }} }}))")
+        ev = js("window.events6[window.events6.length - 1]")
+        check("sensor_width is saved from the Sensors tab", ev["sensor_width"] == "50%" and ev["heading_width"] == "300", ev)
 
         browser.close()
     server.shutdown()
