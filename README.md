@@ -5,7 +5,7 @@
 A large headline with an optional card above it and one or more lines below. It is the text block for a room page or a welcome page: the area's name in big type, a weather card or a temperature above it, and a status line or two under it.
 
 - **Headline:** an area's name, or your own text. The text can be a template, so a greeting can follow the time of day.
-- **Above:** any card.
+- **Above:** either any card (a weather card, say) or a row of small readout chips, not both.
 - **Below:** each line is an entity's state, an entity attribute, or a template. Each line can have its own tap action.
 
 Everything is drawn inside the card, so sizes and backgrounds are options and CSS variables, with no card-mod needed. The background is transparent and the height is automatic.
@@ -23,6 +23,22 @@ type: custom:area-summary-card
 area: great_room
 below:
   - template: "Humidity is {{ 'good' if states('sensor.average_indoor_humidity')|float(0) < 60 else 'high' }} at {{ states('sensor.average_indoor_humidity') }}%"
+```
+
+A room page with sensor chips above the name:
+
+```yaml
+type: custom:area-summary-card
+area: great_room
+chips:
+  - entity: sensor.main_hvac_indoor_temperature
+    icon: mdi:thermometer
+  - entity: sensor.average_indoor_humidity
+    icon: mdi:water-percent
+  - entity: switch.great_room_outlet_scent_diffuser
+    icon: auto
+  - entity: sensor.exterior_ambient_illuminance
+    icon: mdi:brightness-5
 ```
 
 A welcome page with a weather card above, a greeting, and a status line that opens the problems page:
@@ -58,7 +74,8 @@ below:
 | --- | --- | --- |
 | `area` | | An area id. The headline shows the area's name. |
 | `name` | | The headline text. Wins over `area`. Plain text, or a template (anything with `{{`, `{%` or `{#` is rendered by Home Assistant and updates live). `""` shows no headline. With neither `area` nor `name` there is no headline. |
-| `above` | | Any card configuration. It gets the same `hass` as this card. |
+| `above` | | Any card configuration. It gets the same `hass` as this card. Use `above` or `chips`, not both (the card reports an error if both are set). |
+| `chips` | `[]` | A row of small readouts above the name. Same entries as the lines below (see below), shown in a row that wraps. A single mapping or a bare entity id also works. |
 | `below` | `[]` | A list of lines (see below). A single mapping or a bare entity id also works. |
 | `tap_action` | `none` | What tapping the headline does. Any Home Assistant action, for example `navigate`. |
 | `align` | `left` | `left`, `center` or `right`. |
@@ -66,9 +83,10 @@ below:
 | `above_width` | full width | Width of the card above: a number (pixels) or any CSS length such as `300px` or `50%`. A narrower card follows `align`. |
 | `name_size` | `60px` | Headline size. A number (pixels) or any CSS length. |
 | `below_size` | `18px` | Size of the lines below. |
+| `chip_size` | `14px` | Size of the chips. |
 | `line_height` | `1.1` | Headline line height. |
 
-### Lines (`below`)
+### Lines (`below`) and chips
 
 | Option | Description |
 | --- | --- |
@@ -80,7 +98,7 @@ below:
 | `icon` | An icon shown before the line, for example `mdi:water-percent`. `auto` uses the entity's own icon (it follows the state). The size follows the text size; the color is `--area-summary-card-icon-color` or the text color. |
 | `tap_action` | Any Home Assistant action. Without one the line is not tappable. |
 
-A line needs an `entity` or a `template`. A missing entity shows `entity_id not found`. A template that fails shows `Template error`.
+Chips and lines take the same options. An entry needs an `entity` or a `template`. A missing entity shows `entity_id not found`. A template that fails shows `Template error`.
 
 ### Templates
 
@@ -88,7 +106,7 @@ Templates run in Home Assistant, so they update on their own when the entities t
 
 ## Styling
 
-CSS variables (card-mod or a theme): `--area-summary-card-text-color`, `--area-summary-card-font-family`, `--area-summary-card-padding` (default `0 16px`), `--area-summary-card-gap`, `--area-summary-card-name-size`, `--area-summary-card-name-weight`, `--area-summary-card-name-letter-spacing`, `--area-summary-card-line-height`, `--area-summary-card-below-size`, `--area-summary-card-below-weight`, `--area-summary-card-line-gap`, `--area-summary-card-label-opacity`, `--area-summary-card-icon-color`.
+CSS variables (card-mod or a theme): `--area-summary-card-text-color`, `--area-summary-card-font-family`, `--area-summary-card-padding` (default `0 16px`), `--area-summary-card-gap`, `--area-summary-card-chip-size`, `--area-summary-card-chip-weight`, `--area-summary-card-chip-gap`, `--area-summary-card-name-size`, `--area-summary-card-name-weight`, `--area-summary-card-name-letter-spacing`, `--area-summary-card-line-height`, `--area-summary-card-below-size`, `--area-summary-card-below-weight`, `--area-summary-card-line-gap`, `--area-summary-card-label-opacity`, `--area-summary-card-icon-color`.
 
 The `name_size`, `below_size` and `line_height` options set the matching variables on the card, so they win over a theme value.
 
