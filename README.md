@@ -1,0 +1,106 @@
+# Area Summary Card
+
+[![CI](https://github.com/wmandra/lovelace-area-summary-card/actions/workflows/ci.yml/badge.svg)](https://github.com/wmandra/lovelace-area-summary-card/actions/workflows/ci.yml)
+
+A large headline with an optional card above it and one or more lines below. It is the text block for a room page or a welcome page: the area's name in big type, a weather card or a temperature above it, and a status line or two under it.
+
+- **Headline:** an area's name, or your own text. The text can be a template, so a greeting can follow the time of day.
+- **Above:** any card.
+- **Below:** each line is an entity's state, an entity attribute, or a template. Each line can have its own tap action.
+
+Everything is drawn inside the card, so sizes and backgrounds are options and CSS variables, with no card-mod needed. The background is transparent and the height is automatic.
+
+## Install
+
+Copy `lovelace-area-summary-card.js` to `config/www/` and add it as a JavaScript module resource (`/local/lovelace-area-summary-card.js`), or add this repository to HACS as a custom repository in the dashboard category.
+
+## Examples
+
+A room page:
+
+```yaml
+type: custom:area-summary-card
+area: great_room
+below:
+  - template: "Humidity is {{ 'good' if states('sensor.average_indoor_humidity')|float(0) < 60 else 'high' }} at {{ states('sensor.average_indoor_humidity') }}%"
+```
+
+A welcome page with a weather card above, a greeting, and a status line that opens the problems page:
+
+```yaml
+type: custom:area-summary-card
+above:
+  type: custom:simple-weather-card
+  entity: weather.kteb_daynight
+name: |-
+  {% if now().hour < 5 %}Good night 😴
+  {% elif now().hour < 12 %}Good morning ☕️
+  {% elif now().hour < 18 %}Good afternoon 👋
+  {% elif now().hour < 22 %}Good evening 👋
+  {% else %}Good night 😴{% endif %}
+below:
+  - entity: binary_sensor.problem_status
+    attribute: status
+    label: Status
+    tap_action:
+      action: navigate
+      navigation_path: problems
+  - entity: sensor.alarm_status
+    label: Alarm
+    tap_action:
+      action: navigate
+      navigation_path: alarm
+```
+
+## Options
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `area` | | An area id. The headline shows the area's name. |
+| `name` | | The headline text. Wins over `area`. Plain text, or a template (anything with `{{`, `{%` or `{#` is rendered by Home Assistant and updates live). `""` shows no headline. With neither `area` nor `name` there is no headline. |
+| `above` | | Any card configuration. It gets the same `hass` as this card. |
+| `below` | `[]` | A list of lines (see below). A single mapping or a bare entity id also works. |
+| `tap_action` | `none` | What tapping the headline does. Any Home Assistant action, for example `navigate`. |
+| `align` | `left` | `left`, `center` or `right`. |
+| `name_size` | `60px` | Headline size. A number (pixels) or any CSS length. |
+| `below_size` | `18px` | Size of the lines below. |
+| `line_height` | `1.1` | Headline line height. |
+
+### Lines (`below`)
+
+| Option | Description |
+| --- | --- |
+| `entity` | The entity to show. Without `attribute` the line shows the state, formatted the way Home Assistant formats it (translated state, unit). |
+| `attribute` | Show this attribute instead of the state, formatted by Home Assistant. A line whose attribute is missing is hidden. |
+| `label` | Dimmed text before the value, for example `Status`. |
+| `prefix`, `suffix` | Text around the value. |
+| `template` | A template for the whole line. Used instead of `entity`. |
+| `tap_action` | Any Home Assistant action. Without one the line is not tappable. |
+
+A line needs an `entity` or a `template`. A missing entity shows `entity_id not found`. A template that fails shows `Template error`.
+
+### Templates
+
+Templates run in Home Assistant, so they update on their own when the entities they use change. The variables `area_id` and `area_name` are available when `area` is set. The card ends its subscriptions when it leaves the page, and starts them again when it comes back.
+
+## Styling
+
+CSS variables (card-mod or a theme): `--area-summary-card-text-color`, `--area-summary-card-font-family`, `--area-summary-card-padding` (default `0 16px`), `--area-summary-card-gap`, `--area-summary-card-name-size`, `--area-summary-card-name-weight`, `--area-summary-card-name-letter-spacing`, `--area-summary-card-line-height`, `--area-summary-card-below-size`, `--area-summary-card-below-weight`, `--area-summary-card-line-gap`, `--area-summary-card-label-opacity`.
+
+The `name_size`, `below_size` and `line_height` options set the matching variables on the card, so they win over a theme value.
+
+## Layout
+
+The card asks for the full width of its section with an automatic height. If you give it `grid_options` yourself, use `rows: auto` to keep the automatic height.
+
+## Development
+
+```
+python3 tests/run_tests.py
+```
+
+The tests run in Chromium against `tests/harness.html`, which stubs the Home Assistant pieces the card uses. Set `CHROME_PATH` to use an installed Chrome.
+
+## License
+
+MIT

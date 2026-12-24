@@ -1,0 +1,60 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>area-summary-card test harness</title>
+<style>
+  body { margin: 0; font-family: sans-serif; background: #1f2227; color: #eee; }
+  #host { width: 600px; margin: 20px; }
+</style>
+<div id="host"></div>
+<script>
+  customElements.define("ha-form", class extends HTMLElement {});
+  customElements.define("ha-icon", class extends HTMLElement {});
+  customElements.define("ha-yaml-editor", class extends HTMLElement {});
+  customElements.define("stub-card", class extends HTMLElement {
+    setConfig(c) { this.config = c; this.textContent = "stub:" + c.type; }
+    set hass(h) { this._h = h; window.stubHass = (window.stubHass || 0) + 1; }
+  });
+  window.loadCardHelpers = async () => ({
+    createCardElement: (cfg) => { const el = document.createElement("stub-card"); el.setConfig(cfg); window.created = cfg; return el; },
+  });
+  window.states = {
+    "sensor.humidity": { state: "50", attributes: { friendly_name: "Humidity", unit_of_measurement: "%", level: "good" } },
+    "binary_sensor.problem": { state: "off", attributes: { status: "All systems normal." } },
+    "sensor.alarm": { state: "disarmed", attributes: {} },
+  };
+  window.areas = { great_room: { area_id: "great_room", name: "Great Room" } };
+  window.subs = [];
+  window.unsubbed = 0;
+  window.makeHass = (extra) => ({
+    states: window.states,
+    areas: window.areas,
+    formatEntityState: (s) => (s.attributes.unit_of_measurement ? `${s.state} ${s.attributes.unit_of_measurement}` : s.state === "off" ? "Off" : s.state),
+    formatEntityAttributeValue: (s, a) => "fmt:" + s.attributes[a],
+    connection: {
+      subscribeMessage: (cb, msg) => {
+        const sub = { cb, msg, off: false };
+        window.subs.push(sub);
+        return Promise.resolve(() => { sub.off = true; window.unsubbed++; });
+      },
+    },
+    ...(extra || {}),
+  });
+  window.actions = [];
+  window.makeCard = async (config, hassExtra) => {
+    const host = document.getElementById("host");
+    host.innerHTML = "";
+    window.subs.length = 0;
+    window.unsubbed = 0;
+    window.actions.length = 0;
+    window.stubHass = 0;
+    const card = document.createElement("area-summary-card");
+    card.addEventListener("hass-action", (e) => window.actions.push(e.detail));
+    card.setConfig(config);
+    host.appendChild(card);
+    card.hass = makeHass(hassExtra);
+    await new Promise((r) => setTimeout(r, 80));
+    return card;
+  };
+  window.push = (index, result) => { window.subs[index].cb({ result }); };
+</script>
+<script src="../lovelace-area-summary-card.js"></script>

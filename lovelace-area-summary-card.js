@@ -1,0 +1,593 @@
+/*
+ * Area Summary Card for Home Assistant
+ *
+ * A large headline with an optional card above it and one or more lines
+ * below. The headline is an area name or your own text (a template works, so
+ * a greeting can follow the time of day). Each line below is an entity's state,
+ * an attribute, or a template. Everything is drawn in the card, so it does not
+ * need card-mod to set sizes or backgrounds.
+ *
+ * https://github.com/wmandra/lovelace-area-summary-card
+ */
+
+const AS_VERSION = "0.1.0";
+
+const AS_DEFAULTS = {
+  align: "left",
+  name_size: "60px",
+  below_size: "18px",
+  line_height: "1.1",
+};
+
+const AS_ALIGN = ["left", "center", "right"];
+
+/* ---------- helpers ---------- */
+
+function asIsObject(v) {
+  return v !== null && typeof v === "object" && !Array.isArray(v);
+}
+
+function asIsTemplate(text) {
+  return typeof text === "string" && /\{\{|\{%|\{#/.test(text);
+}
+
+function asActive(action) {
+  return asIsObject(action) && action.action && action.action !== "none";
+}
+
+function asLength(value) {
+  if (value === undefined || value === null || value === "") return null;
+  if (typeof value === "number") return `${value}px`;
+  const s = String(value).trim();
+  if (/^\d+(\.\d+)?$/.test(s)) return `${s}px`;
+  return s || null;
+}
+
+function asNormalize(config) {
+  if (!asIsObject(config)) throw new Error("Invalid configuration");
+  const out = { ...AS_DEFAULTS, ...config };
+  if (out.above !== undefined && out.above !== null) {
+    if (!asIsObject(out.above) || typeof out.above.type !== "string") {
+      throw new Error("'above' must be a card configuration with a 'type'");
+    }
+  } else {
+    delete out.above;
+  }
+  let below = out.below;
+  if (below === undefined || below === null) below = [];
+  else if (!Array.isArray(below)) below = [below];
+  out.below = below.map((line, i) => {
+    if (typeof line === "string") return { entity: line };
+    if (!asIsObject(line)) throw new Error(`'below' line ${i + 1} must be an entity id or a mapping`);
+    if (!line.entity && !line.template) {
+      throw new Error(`'below' line ${i + 1} needs an 'entity' or a 'template'`);
+    }
+    return { ...line };
+  });
+  if (!AS_ALIGN.includes(out.align)) {
+    throw new Error(`'align' must be one of: ${AS_ALIGN.join(", ")}`);
+  }
+  if (out.name !== undefined && out.name !== null && typeof out.name !== "string") {
+    out.name = String(out.name);
+  }
+  return out;
+}
+
+/* ---------- card ---------- */
+
+class AreaSummaryCard extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" });
+    this._config = null;
+    this._hass = null;
+    this._subs = new Map();
+    this._tpl = {};
+    this._aboveCard = null;
+    this._lineEls = [];
+    this._nameEl = null;
+  }
+
+  static getConfigElement() {
+    return document.createElement("area-summary-card-editor");
+  }
+
+  static getStubConfig() {
+    return { type: "custom:area-summary-card", name: "Welcome" };
+  }
+
+  setConfig(config) {
+    const cfg = asNormalize(config);
+    this._unsubscribeAll();
+    this._tpl = {};
+    this._config = cfg;
+    this._build();
+    this._ensureSubs();
+    this._update();
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    if (this._aboveCard) this._aboveCard.hass = hass;
+    this._ensureSubs();
+    this._update();
+  }
+
+  getCardSize() {
+    return 3;
+  }
+
+  getGridOptions() {
+    return { columns: "full", min_columns: 3, rows: "auto" };
+  }
+
+  connectedCallback() {
+    this._ensureSubs();
+  }
+
+  disconnectedCallback() {
+    this._unsubscribeAll();
+  }
+
+  /* ----- build ----- */
+
+  _build() {
+    const c = this._config;
+    const root = this.shadowRoot;
+    root.innerHTML = `
+      <style>
+        :host { display: block; }
+        .root {
+          display: flex;
+          flex-direction: column;
+          align-items: flex-start;
+          gap: var(--area-summary-card-gap, 8px);
+          padding: var(--area-summary-card-padding, 0 16px);
+          box-sizing: border-box;
+          color: var(--area-summary-card-text-color, var(--primary-text-color));
+          font-family: var(--area-summary-card-font-family, inherit);
+        }
+        .root.center { align-items: center; text-align: center; }
+        .root.right { align-items: flex-end; text-align: right; }
+        .above { width: 100%; }
+        .above:empty { display: none; }
+        .name {
+          font-size: var(--area-summary-card-name-size, 60px);
+          line-height: var(--area-summary-card-line-height, 1.1);
+          font-weight: var(--area-summary-card-name-weight, 400);
+          letter-spacing: var(--area-summary-card-name-letter-spacing, normal);
+          overflow-wrap: anywhere;
+        }
+        .name[hidden], .lines[hidden] { display: none; }
+        .lines { display: flex; flex-direction: column; gap: var(--area-summary-card-line-gap, 4px); }
+        .line {
+          font-size: var(--area-summary-card-below-size, 18px);
+          font-weight: var(--area-summary-card-below-weight, 400);
+          line-height: 1.3;
+        }
+        .line[hidden] { display: none; }
+        .label { opacity: var(--area-summary-card-label-opacity, 0.7); margin-right: 0.75em; }
+        .tappable { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+        .tappable:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+        .error { opacity: 0.6; font-style: italic; }
+      </style>
+      <div class="root ${c.align}">
+        <div class="above"></div>
+        <div class="name" hidden></div>
+        <div class="lines" hidden></div>
+      </div>`;
+    const rootEl = root.querySelector(".root");
+    const size = asLength(c.name_size);
+    const below = asLength(c.below_size);
+    const lh = c.line_height === undefined || c.line_height === null ? null : String(c.line_height);
+    if (size && c.name_size !== AS_DEFAULTS.name_size) rootEl.style.setProperty("--area-summary-card-name-size", size);
+    if (below && c.below_size !== AS_DEFAULTS.below_size) rootEl.style.setProperty("--area-summary-card-below-size", below);
+    if (lh && c.line_height !== AS_DEFAULTS.line_height) rootEl.style.setProperty("--area-summary-card-line-height", lh);
+
+    this._nameEl = root.querySelector(".name");
+    this._linesEl = root.querySelector(".lines");
+    this._aboveEl = root.querySelector(".above");
+    this._aboveCard = null;
+
+    this._makeTappable(this._nameEl, c.tap_action, { tap_action: c.tap_action });
+
+    this._lineEls = c.below.map((def) => {
+      const el = document.createElement("div");
+      el.className = "line";
+      const label = document.createElement("span");
+      label.className = "label";
+      label.hidden = true;
+      const value = document.createElement("span");
+      value.className = "value";
+      el.append(label, value);
+      this._linesEl.appendChild(el);
+      this._makeTappable(el, def.tap_action, { entity: def.entity, tap_action: def.tap_action });
+      return { el, label, value, def };
+    });
+    this._linesEl.hidden = this._lineEls.length === 0;
+
+    if (c.above) {
+      this._createCard(c.above).then((card) => {
+        if (!card || this._config !== c) return;
+        if (this._hass) card.hass = this._hass;
+        this._aboveCard = card;
+        this._aboveEl.appendChild(card);
+      });
+    }
+  }
+
+  async _createCard(config) {
+    try {
+      const helpers = await window.loadCardHelpers();
+      return helpers.createCardElement(config);
+    } catch (err) {
+      console.error("area-summary-card: could not create the 'above' card", err);
+      return null;
+    }
+  }
+
+  _makeTappable(el, action, detailConfig) {
+    if (!asActive(action)) return;
+    el.classList.add("tappable");
+    el.setAttribute("role", "button");
+    el.tabIndex = 0;
+    const fire = () => {
+      this.dispatchEvent(
+        new CustomEvent("hass-action", {
+          bubbles: true,
+          composed: true,
+          detail: { config: { ...detailConfig, tap_action: action }, action: "tap" },
+        })
+      );
+    };
+    el.addEventListener("click", fire);
+    el.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter" || ev.key === " ") {
+        ev.preventDefault();
+        fire();
+      }
+    });
+  }
+
+  /* ----- templates ----- */
+
+  _ensureSubs() {
+    const c = this._config;
+    const conn = this._hass && this._hass.connection;
+    if (!c || !conn || !this.isConnected) return;
+    const wanted = [];
+    if (asIsTemplate(c.name)) wanted.push(["name", c.name]);
+    c.below.forEach((def, i) => {
+      if (def.template) wanted.push([`line${i}`, def.template]);
+    });
+    const variables = {};
+    if (c.area) {
+      variables.area_id = c.area;
+      const area = this._hass.areas && this._hass.areas[c.area];
+      if (area) variables.area_name = area.name;
+    }
+    for (const [key, template] of wanted) {
+      if (this._subs.has(key)) continue;
+      const entry = { unsub: null, dead: false };
+      this._subs.set(key, entry);
+      conn
+        .subscribeMessage(
+          (msg) => {
+            if (msg && msg.error) this._tpl[key] = { error: String(msg.error) };
+            else this._tpl[key] = { result: msg ? msg.result : "" };
+            this._update();
+          },
+          { type: "render_template", template, variables, strict: false, report_errors: true }
+        )
+        .then((unsub) => {
+          if (entry.dead) unsub();
+          else entry.unsub = unsub;
+        })
+        .catch((err) => {
+          this._tpl[key] = { error: String((err && err.message) || err) };
+          this._update();
+        });
+    }
+  }
+
+  _unsubscribeAll() {
+    for (const entry of this._subs.values()) {
+      entry.dead = true;
+      if (entry.unsub) {
+        try {
+          entry.unsub();
+        } catch (err) {
+          /* connection already closed */
+        }
+      }
+    }
+    this._subs.clear();
+  }
+
+  /* ----- display ----- */
+
+  _tplText(key) {
+    const t = this._tpl[key];
+    if (!t) return { text: "", error: false };
+    if (t.error !== undefined) return { text: "Template error", error: true };
+    const r = t.result;
+    return { text: r === undefined || r === null ? "" : String(r), error: false };
+  }
+
+  _headline() {
+    const c = this._config;
+    if (c.name === "") return { text: "", error: false };
+    if (typeof c.name === "string") {
+      return asIsTemplate(c.name) ? this._tplText("name") : { text: c.name, error: false };
+    }
+    if (c.area) {
+      const area = this._hass && this._hass.areas && this._hass.areas[c.area];
+      return { text: area ? area.name : c.area, error: false };
+    }
+    return { text: "", error: false };
+  }
+
+  _lineValue(def, i) {
+    const hass = this._hass;
+    if (def.template) return this._tplText(`line${i}`);
+    const stateObj = hass && hass.states && hass.states[def.entity];
+    if (!stateObj) return { text: hass ? `${def.entity} not found` : "", error: !!hass };
+    try {
+      if (def.attribute) {
+        const raw = stateObj.attributes ? stateObj.attributes[def.attribute] : undefined;
+        if (raw === undefined || raw === null) return { text: "", error: false };
+        if (typeof hass.formatEntityAttributeValue === "function") {
+          return { text: String(hass.formatEntityAttributeValue(stateObj, def.attribute)), error: false };
+        }
+        return { text: String(raw), error: false };
+      }
+      if (typeof hass.formatEntityState === "function") {
+        return { text: String(hass.formatEntityState(stateObj)), error: false };
+      }
+    } catch (err) {
+      /* fall through to the raw value */
+    }
+    return { text: String(stateObj.state), error: false };
+  }
+
+  _update() {
+    const c = this._config;
+    if (!c || !this._nameEl) return;
+    const head = this._headline();
+    this._nameEl.textContent = head.text;
+    this._nameEl.hidden = head.text === "";
+    this._nameEl.classList.toggle("error", head.error);
+    this._lineEls.forEach(({ el, label, value, def }, i) => {
+      const v = this._lineValue(def, i);
+      const text = v.text === "" ? "" : `${def.prefix || ""}${v.text}${def.suffix || ""}`;
+      value.textContent = text;
+      value.classList.toggle("error", v.error);
+      label.textContent = def.label || "";
+      label.hidden = !def.label;
+      el.hidden = text === "" && !def.label;
+    });
+  }
+}
+
+if (!customElements.get("area-summary-card")) customElements.define("area-summary-card", AreaSummaryCard);
+
+/* ------------------------------------------------------------------ editor */
+
+const AS_LABELS = {
+  area: "Area",
+  name: "Name",
+  align: "Alignment",
+  name_size: "Name size",
+  below_size: "Text size below",
+  line_height: "Name line height",
+  tap_action: "Tap action on the name",
+};
+
+const AS_HELPERS = {
+  area: "Shows the area's name. Leave empty if you give a name.",
+  name: "Your own text. A template works, for example a greeting that follows the time of day.",
+  align: "Where the text sits.",
+  name_size: "Any CSS length, or a number of pixels.",
+  below_size: "Any CSS length, or a number of pixels.",
+  line_height: "A number such as 1.1.",
+  tap_action: "What happens when you tap the name.",
+};
+
+class AreaSummaryCardEditor extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" });
+    this._config = { type: "custom:area-summary-card" };
+    this._hass = null;
+    this._built = false;
+    this._last = {};
+  }
+
+  setConfig(config) {
+    this._config = config || { type: "custom:area-summary-card" };
+    if (!this._built) this._build();
+    this._refresh();
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    if (this._form) this._form.hass = hass;
+    for (const y of Object.values(this._yamls || {})) y.hass = hass;
+  }
+
+  _schema() {
+    return [
+      { name: "area", selector: { area: {} } },
+      { name: "name", selector: { text: { multiline: true } } },
+      {
+        name: "align",
+        selector: {
+          select: {
+            mode: "dropdown",
+            options: [
+              { value: "left", label: "Left" },
+              { value: "center", label: "Center" },
+              { value: "right", label: "Right" },
+            ],
+          },
+        },
+      },
+      { name: "name_size", selector: { text: {} } },
+      { name: "below_size", selector: { text: {} } },
+      { name: "line_height", selector: { text: {} } },
+      { name: "tap_action", selector: { ui_action: {} } },
+    ];
+  }
+
+  _build() {
+    this._built = true;
+    this._yamls = {};
+    this.shadowRoot.innerHTML = `
+      <style>
+        .section { margin-top: 16px; }
+        .title { font-weight: 500; margin-bottom: 4px; }
+        .help { color: var(--secondary-text-color); font-size: 12px; margin-bottom: 8px; }
+        textarea { width: 100%; min-height: 120px; box-sizing: border-box; font-family: monospace; }
+        .error { color: var(--error-color, #db4437); font-size: 12px; }
+      </style>
+      <ha-form></ha-form>
+      <div class="section">
+        <div class="title">Card above the name</div>
+        <div class="help">YAML for any card, for example a weather card. Leave empty for none.</div>
+        <div id="above"></div>
+        <div class="error" id="above-error"></div>
+      </div>
+      <div class="section">
+        <div class="title">Lines below the name</div>
+        <div class="help">YAML list. Each line: <code>entity</code>, optional <code>attribute</code>, <code>label</code>, <code>prefix</code>, <code>suffix</code>, <code>template</code>, <code>tap_action</code> (see the README).</div>
+        <div id="below"></div>
+        <div class="error" id="below-error"></div>
+      </div>`;
+    this._form = this.shadowRoot.querySelector("ha-form");
+    this._form.computeLabel = (s) => AS_LABELS[s.name] || s.name;
+    this._form.computeHelper = (s) => {
+      const h = AS_HELPERS[s.name];
+      const d = AS_DEFAULTS[s.name];
+      if (h && d !== undefined) return `${h} (Default: ${d})`;
+      return h;
+    };
+    this._form.addEventListener("value-changed", (ev) => this._formChanged(ev));
+    if (this._hass) this._form.hass = this._hass;
+    for (const key of ["above", "below"]) this._buildYaml(key);
+  }
+
+  _buildYaml(key) {
+    const holder = this.shadowRoot.querySelector(`#${key}`);
+    if (customElements.get("ha-yaml-editor")) {
+      const y = document.createElement("ha-yaml-editor");
+      y.addEventListener("value-changed", (ev) => this._yamlChanged(key, ev));
+      if (this._hass) y.hass = this._hass;
+      holder.appendChild(y);
+      this._yamls[key] = y;
+    } else {
+      const area = document.createElement("textarea");
+      area.addEventListener("change", () => {
+        try {
+          const text = area.value.trim();
+          this._yamlChanged(key, { stopPropagation() {}, detail: { value: text ? JSON.parse(text) : null } });
+        } catch (err) {
+          this.shadowRoot.querySelector(`#${key}-error`).textContent = "Must be valid JSON here.";
+        }
+      });
+      holder.appendChild(area);
+      this._yamls[key] = area;
+    }
+  }
+
+  _setYaml(key, value) {
+    const json = JSON.stringify(value === undefined ? null : value);
+    if (json === this._last[key]) return;
+    this._last[key] = json;
+    const y = this._yamls[key];
+    if (y.tagName === "TEXTAREA") y.value = value === undefined ? "" : JSON.stringify(value, null, 2);
+    else y.defaultValue = value;
+  }
+
+  _refresh() {
+    const data = {};
+    for (const key of Object.keys(AS_DEFAULTS)) {
+      const v = this._config[key];
+      data[key] = v === undefined || v === null ? AS_DEFAULTS[key] : v;
+    }
+    for (const key of ["area", "name", "tap_action"]) {
+      if (this._config[key] !== undefined) data[key] = this._config[key];
+    }
+    this._form.data = data;
+    this._form.schema = this._schema();
+    this._setYaml("above", this._config.above);
+    this._setYaml("below", this._config.below);
+  }
+
+  _formChanged(ev) {
+    ev.stopPropagation();
+    const value = ev.detail && ev.detail.value;
+    if (!value) return;
+    const out = { ...this._config };
+    for (const key of [...Object.keys(AS_DEFAULTS), "area", "name", "tap_action"]) delete out[key];
+    for (const key of [...Object.keys(AS_DEFAULTS), "area", "name", "tap_action"]) {
+      const v = value[key];
+      if (v === undefined || v === null || v === "") continue;
+      if (AS_DEFAULTS[key] !== undefined && String(v) === String(AS_DEFAULTS[key])) continue;
+      if (key === "tap_action" && v.action === "none" && Object.keys(v).length === 1) continue;
+      out[key] = v;
+    }
+    this._fire(out);
+  }
+
+  _yamlChanged(key, ev) {
+    ev.stopPropagation();
+    const detail = ev.detail || {};
+    if (detail.isValid === false) return;
+    const value = detail.value;
+    const error = this.shadowRoot.querySelector(`#${key}-error`);
+    const out = { ...this._config };
+    const empty = value === null || value === undefined || (Array.isArray(value) && value.length === 0) || (asIsObject(value) && Object.keys(value).length === 0);
+    if (empty) {
+      delete out[key];
+    } else if (key === "above") {
+      if (!asIsObject(value) || typeof value.type !== "string") {
+        error.textContent = "Must be a card with a 'type'.";
+        return;
+      }
+      out.above = value;
+    } else {
+      if (!Array.isArray(value) && !asIsObject(value)) {
+        error.textContent = "Must be a list of lines.";
+        return;
+      }
+      out.below = value;
+    }
+    error.textContent = "";
+    this._last[key] = JSON.stringify(out[key] === undefined ? null : out[key]);
+    this._fire(out);
+  }
+
+  _fire(out) {
+    this._config = out;
+    this.dispatchEvent(new CustomEvent("config-changed", { detail: { config: out }, bubbles: true, composed: true }));
+    this._refresh();
+  }
+}
+
+if (!customElements.get("area-summary-card-editor")) customElements.define("area-summary-card-editor", AreaSummaryCardEditor);
+
+window.customCards = window.customCards || [];
+if (!window.customCards.some((c) => c.type === "area-summary-card")) {
+  window.customCards.push({
+    type: "area-summary-card",
+    name: "Area Summary Card",
+    description: "A large area name or templated headline, with any card above it and entity or attribute lines below.",
+    documentationURL: "https://github.com/wmandra/lovelace-area-summary-card",
+  });
+}
+
+console.info(
+  `%c AREA-SUMMARY-CARD %c v${AS_VERSION} `,
+  "color: white; background: #3b82f6; font-weight: 700;",
+  "color: #3b82f6; background: white; font-weight: 700;"
+);
