@@ -567,6 +567,7 @@ const AS_HELPERS = {
 const AS_MAIN_KEYS = ["area", "name", "icon", "align", "vertical_align", "name_size", "line_height", "tap_action"];
 const AS_SENSOR_KEYS = ["chip_size", "sensor_tap_action"];
 const AS_SENSOR_FIELDS = ["attribute", "label", "prefix", "suffix", "icon", "template", "tap_action"];
+const AS_SENSOR_TITLE = "Sensor editor";
 
 class AreaSummaryCardEditor extends HTMLElement {
   constructor() {
@@ -576,7 +577,8 @@ class AreaSummaryCardEditor extends HTMLElement {
     this._hass = null;
     this._built = false;
     this._tab = "main";
-    this._open = new Set();
+    this._editing = null;
+    this._yamlMode = false;
     this._sensorsJson = null;
   }
 
@@ -661,14 +663,15 @@ class AreaSummaryCardEditor extends HTMLElement {
 
   _sensorSchema(data) {
     return [
-      { name: "attribute", selector: { text: {} } },
+      { name: "entity", required: true, selector: { entity: {} } },
+      { name: "auto_icon", selector: { boolean: {} } },
+      ...(data.auto_icon ? [] : [{ name: "icon", selector: { icon: {} }, context: { icon_entity: "entity" } }]),
       { name: "label", selector: { text: {} } },
+      { name: "attribute", selector: { attribute: {} }, context: { filter_entity: "entity" } },
       { name: "prefix", selector: { text: {} } },
       { name: "suffix", selector: { text: {} } },
-      { name: "auto_icon", selector: { boolean: {} } },
-      ...(data.auto_icon ? [] : [{ name: "icon", selector: { icon: {} } }]),
-      { name: "template", selector: { text: { multiline: true } } },
-      { name: "tap_action", selector: { ui_action: {} } },
+      { name: "template", selector: { template: {} } },
+      { type: "expandable", title: "Interactions", icon: "mdi:gesture-tap", schema: [{ name: "tap_action", selector: { ui_action: {} } }] },
     ];
   }
 
@@ -695,7 +698,9 @@ class AreaSummaryCardEditor extends HTMLElement {
         .row ha-entity-picker { flex: 1; min-width: 0; }
         .iconbtn { appearance: none; background: none; border: 0; border-radius: 50%; width: 40px; height: 40px; padding: 0; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; color: var(--secondary-text-color); }
         .iconbtn:hover { background: var(--secondary-background-color); }
-        .detail { margin: 0 0 16px 32px; padding: 8px 12px; border: 1px solid var(--divider-color); border-radius: 8px; }
+        .subhead { display: flex; align-items: center; gap: 4px; margin-bottom: 8px; }
+        .subhead .subtitle { flex: 1; font-size: 16px; font-weight: 500; }
+        .subyaml { display: block; }
         .add { margin: 8px 0 16px; }
         .add ha-entity-picker { display: block; }
         ha-form { display: block; }
@@ -707,11 +712,21 @@ class AreaSummaryCardEditor extends HTMLElement {
       </div>
       <div class="pane main-pane"><ha-form class="mainform"></ha-form></div>
       <div class="pane sensors-pane" hidden>
-        <div class="notice" hidden></div>
-        <div class="title">Individual sensor entities</div>
-        <ha-sortable handle-selector=".handle"><div class="list"></div></ha-sortable>
-        <div class="add"></div>
-        <ha-form class="sensorsform"></ha-form>
+        <div class="listview">
+          <div class="notice" hidden></div>
+          <div class="title">Individual sensor entities</div>
+          <ha-sortable handle-selector=".handle"><div class="list"></div></ha-sortable>
+          <div class="add"></div>
+          <ha-form class="sensorsform"></ha-form>
+        </div>
+        <div class="subview" hidden>
+          <div class="subhead">
+            <button class="iconbtn back" title="Back"><ha-icon icon="mdi:arrow-left"></ha-icon></button>
+            <span class="subtitle">${AS_SENSOR_TITLE}</span>
+            <button class="iconbtn codetoggle"><ha-icon icon="mdi:code-braces"></ha-icon></button>
+          </div>
+          <div class="subbody"></div>
+        </div>
       </div>`;
     for (const t of this.shadowRoot.querySelectorAll(".tab")) {
       t.addEventListener("click", () => {
@@ -735,6 +750,11 @@ class AreaSummaryCardEditor extends HTMLElement {
     this._notice = q(".notice");
     this._sortable = q("ha-sortable");
     this._sortable.addEventListener("item-moved", (ev) => this._moved(ev));
+    q(".back").addEventListener("click", () => this._back());
+    q(".codetoggle").addEventListener("click", () => {
+      this._yamlMode = !this._yamlMode;
+      this._renderSub();
+    });
     this._addHolder = q(".add");
     this._addPicker = document.createElement("ha-entity-picker");
     this._addPicker.addEventListener("value-changed", (ev) => this._added(ev));
@@ -779,11 +799,91 @@ class AreaSummaryCardEditor extends HTMLElement {
     this._notice.textContent = hasAbove ? "A card is set above the name (in the code editor). Sensors and a card above can't be used together, so remove the card first to add sensors." : "";
     this._addPicker.disabled = hasAbove;
     this._addPicker.value = "";
-    const json = JSON.stringify([this._sensors(), [...this._open]]);
+    const json = JSON.stringify(this._sensors());
     if (json !== this._sensorsJson) {
       this._sensorsJson = json;
       this._renderSensors();
+      if (this._editing !== null && !this._subKeep) this._renderSub();
     }
+    this._subKeep = false;
+    this._showSub();
+  }
+
+  _showSub() {
+    const q = (sel) => this.shadowRoot.querySelector(sel);
+    const editing = this._editing !== null && this._editing < this._sensors().length;
+    if (!editing) this._editing = null;
+    q(".listview").hidden = editing;
+    q(".subview").hidden = !editing;
+  }
+
+  _edit(i) {
+    this._editing = i;
+    this._yamlMode = false;
+    this._renderSub();
+    this._showSub();
+  }
+
+  _back() {
+    this._editing = null;
+    this._showSub();
+  }
+
+  /* One sensor's own editor with a back button, like Home Assistant's entity row editor. */
+  _renderSub() {
+    const body = this.shadowRoot.querySelector(".subbody");
+    body.innerHTML = "";
+    if (this._editing === null) return;
+    const obj = this._asObject(this._sensors()[this._editing] || {});
+    const toggle = this.shadowRoot.querySelector(".codetoggle");
+    toggle.innerHTML = `<ha-icon icon="${this._yamlMode ? "mdi:list-box-outline" : "mdi:code-braces"}"></ha-icon>`;
+    toggle.title = this._yamlMode ? "Show visual editor" : "Show code editor";
+    if (this._yamlMode) {
+      const y = document.createElement(customElements.get("ha-yaml-editor") ? "ha-yaml-editor" : "textarea");
+      y.className = "subyaml";
+      if (y.tagName === "TEXTAREA") {
+        y.value = JSON.stringify(obj, null, 2);
+        y.addEventListener("change", () => {
+          try {
+            this._subYaml({ stopPropagation() {}, detail: { value: JSON.parse(y.value) } });
+          } catch (err) {
+            /* keep typing */
+          }
+        });
+      } else {
+        y.defaultValue = obj;
+        if (this._hass) y.hass = this._hass;
+        y.addEventListener("value-changed", (ev) => this._subYaml(ev));
+      }
+      body.appendChild(y);
+      return;
+    }
+    const form = document.createElement("ha-form");
+    form.className = "subform";
+    form.computeLabel = this._computeLabel;
+    form.computeHelper = this._computeHelper;
+    const data = {};
+    for (const k of ["entity", ...AS_SENSOR_FIELDS]) if (obj[k] !== undefined) data[k] = obj[k];
+    if (obj.icon === "auto") {
+      data.auto_icon = true;
+      delete data.icon;
+    }
+    form.data = data;
+    form.schema = this._sensorSchema(data);
+    if (this._hass) form.hass = this._hass;
+    form.addEventListener("value-changed", (ev) => this._sensorFieldsChanged(this._editing, ev));
+    body.appendChild(form);
+  }
+
+  _subYaml(ev) {
+    ev.stopPropagation();
+    const d = ev.detail || {};
+    if (d.isValid === false || !d.value || typeof d.value !== "object" || Array.isArray(d.value)) return;
+    if (!d.value.entity && !d.value.template) return;
+    const sensors = this._sensors().slice();
+    sensors[this._editing] = d.value;
+    this._subKeep = true;
+    this._commit(sensors);
   }
 
   _renderSensors() {
@@ -808,37 +908,16 @@ class AreaSummaryCardEditor extends HTMLElement {
       ed.className = "iconbtn edit";
       ed.title = "Edit";
       ed.innerHTML = '<ha-icon icon="mdi:pencil"></ha-icon>';
-      ed.addEventListener("click", () => this._toggle(i));
+      ed.addEventListener("click", () => this._edit(i));
       row.append(rm, ed);
       const wrap = document.createElement("div");
       wrap.className = "item";
       wrap.appendChild(row);
-      if (this._open.has(i)) wrap.appendChild(this._detail(i, obj));
       this._list.appendChild(wrap);
     });
   }
 
-  _detail(i, obj) {
-    const box = document.createElement("div");
-    box.className = "detail";
-    const form = document.createElement("ha-form");
-    form.computeLabel = this._computeLabel;
-    form.computeHelper = this._computeHelper;
-    const data = {};
-    for (const k of AS_SENSOR_FIELDS) if (obj[k] !== undefined) data[k] = obj[k];
-    if (obj.icon === "auto") {
-      data.auto_icon = true;
-      delete data.icon;
-    }
-    form.data = data;
-    form.schema = this._sensorSchema(data);
-    if (this._hass) form.hass = this._hass;
-    form.addEventListener("value-changed", (ev) => this._sensorFieldsChanged(i, ev));
-    box.appendChild(form);
-    return box;
-  }
-
-  _commit(sensors, drop) {
+  _commit(sensors) {
     const out = { ...this._config };
     delete out.chips;
     if (sensors.length) out.sensors = sensors;
@@ -887,6 +966,7 @@ class AreaSummaryCardEditor extends HTMLElement {
     if (!value) return;
     const sensors = this._sensors().slice();
     const obj = this._asObject(sensors[i]);
+    if (value.entity) obj.entity = value.entity;
     for (const k of AS_SENSOR_FIELDS) delete obj[k];
     for (const k of AS_SENSOR_FIELDS) {
       let v = value[k];
@@ -896,7 +976,11 @@ class AreaSummaryCardEditor extends HTMLElement {
       obj[k] = v;
     }
     sensors[i] = obj;
+    this._subKeep = true;
     this._commit(sensors);
+    /* The icon field appears or goes away with the auto icon switch. */
+    const form = this.shadowRoot.querySelector(".subform");
+    if (form && Boolean(value.auto_icon) !== Boolean(form.data && form.data.auto_icon)) this._renderSub();
   }
 
   _added(ev) {
@@ -909,15 +993,7 @@ class AreaSummaryCardEditor extends HTMLElement {
   _remove(i) {
     const sensors = this._sensors().slice();
     sensors.splice(i, 1);
-    this._open = new Set([...this._open].filter((n) => n !== i).map((n) => (n > i ? n - 1 : n)));
     this._commit(sensors);
-  }
-
-  _toggle(i) {
-    if (this._open.has(i)) this._open.delete(i);
-    else this._open.add(i);
-    this._sensorsJson = null;
-    this._refresh();
   }
 
   _moved(ev) {
@@ -927,7 +1003,6 @@ class AreaSummaryCardEditor extends HTMLElement {
     if (oldIndex === undefined || newIndex === undefined || oldIndex === newIndex) return;
     const [item] = sensors.splice(oldIndex, 1);
     sensors.splice(newIndex, 0, item);
-    this._open = new Set();
     this._commit(sensors);
   }
 
