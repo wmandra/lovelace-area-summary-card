@@ -33,7 +33,7 @@ const AS_RENAMED = {
 };
 
 /* occupancy.options defaults: a warm glow that breathes slowly behind the name while the room is occupied. */
-const AS_GLOW_DEFAULTS = { color: "#ffc45a", strength: 30, pulse: 8, edge: "medium" };
+const AS_GLOW_DEFAULTS = { color: "#ffc45a", strength: 30, pulse: 8, edge: "medium", size: "", style: "" };
 const AS_GLOW_EDGES = { soft: 100, medium: 45, crisp: 12 };
 
 const AS_ALIGN = ["left", "center", "right"];
@@ -90,7 +90,7 @@ function asNormalizeOccupancy(raw) {
   if (!asIsObject(opts)) throw new Error("'occupancy.options' must be a mapping");
   const g = { ...AS_GLOW_DEFAULTS };
   for (const key of Object.keys(opts)) {
-    if (!(key in AS_GLOW_DEFAULTS)) throw new Error(`'occupancy.options.${key}' is not an option (color, strength, pulse, edge)`);
+    if (!(key in AS_GLOW_DEFAULTS)) throw new Error(`'occupancy.options.${key}' is not an option (color, strength, pulse, edge, size, style)`);
     if (opts[key] !== undefined && opts[key] !== null && opts[key] !== "") g[key] = opts[key];
   }
   g.strength = Number(g.strength);
@@ -99,6 +99,8 @@ function asNormalizeOccupancy(raw) {
   if (!Number.isFinite(g.pulse) || g.pulse <= 0) throw new Error("'occupancy.options.pulse' must be a number of seconds above 0");
   if (!(g.edge in AS_GLOW_EDGES)) throw new Error(`'occupancy.options.edge' must be one of: ${Object.keys(AS_GLOW_EDGES).join(", ")}`);
   if (typeof g.color !== "string") throw new Error("'occupancy.options.color' must be a CSS color");
+  if (g.size !== "" && asLength(g.size) === null) throw new Error("'occupancy.options.size' must be a number of pixels or a CSS length");
+  if (g.style !== "" && typeof g.style !== "string" && !asIsObject(g.style)) throw new Error("'occupancy.options.style' must be CSS text or a mapping of CSS properties");
   return { entities, ...g };
 }
 
@@ -344,6 +346,13 @@ class AreaSummaryCard extends HTMLElement {
       set("--glow-strength", g.strength !== AS_GLOW_DEFAULTS.strength ? `${g.strength}%` : `var(--area-summary-card-glow-strength, ${AS_GLOW_DEFAULTS.strength}%)`);
       set("--glow-solid", `${100 - AS_GLOW_EDGES[g.edge]}%`);
       set("--glow-pulse", `${g.pulse}s`);
+      if (g.size !== "") set("--area-summary-card-glow-size", asLength(g.size));
+      /* style: extra CSS for the glow, e.g. "translate: 20px -10px" (translate composes with the pulse). */
+      if (asIsObject(g.style)) {
+        for (const [k, v] of Object.entries(g.style)) set(k, String(v));
+      } else if (g.style) {
+        this._glowEl.style.cssText += `;${g.style}`;
+      }
     }
     this._nameEl = root.querySelector(".name");
     this._nameRowEl = root.querySelector(".namerow");
@@ -655,6 +664,8 @@ const AS_LABELS = {
   glow_strength: "Strength",
   glow_pulse: "Pulse length",
   glow_edge: "Edge",
+  glow_size: "Size",
+  glow_style: "Style",
 };
 
 const AS_HELPERS = {
@@ -683,13 +694,15 @@ const AS_HELPERS = {
   glow_strength: "How bright the glow is, in percent.",
   glow_pulse: "Seconds for one full pulse.",
   glow_edge: "How soft the edge of the glow is.",
+  glow_size: "Leave empty to follow the name size. A number (pixels) or any CSS length.",
+  glow_style: "Extra CSS for the glow, for example: translate: 20px -10px",
 };
 
 const AS_MAIN_KEYS = ["area", "name", "icon", "show_sensors", "align", "vertical_align", "name_size", "line_height", "tap_action"];
 const AS_SENSOR_KEYS = ["chip_size", "sensor_width", "sensor_tap_action"];
 const AS_HEAD_KEYS = ["heading_width"];
 const AS_STATUS_KEYS = ["status_size", "status_max_height"];
-const AS_GLOW_KEYS = ["glow_color", "glow_strength", "glow_pulse", "glow_edge"];
+const AS_GLOW_KEYS = ["glow_color", "glow_strength", "glow_pulse", "glow_edge", "glow_size", "glow_style"];
 const AS_SENSOR_FIELDS = ["attribute", "label", "prefix", "suffix", "icon", "template", "tap_action"];
 const AS_LINE_FIELDS = [...AS_SENSOR_FIELDS, "for_each", "empty"];
 
@@ -1129,6 +1142,8 @@ class AreaSummaryCardEditor extends HTMLElement {
               { value: "crisp", label: "Crisp" },
             ]),
           },
+          { name: "glow_size", selector: { text: {} } },
+          { name: "glow_style", selector: { text: { multiline: true } } },
         ],
       },
     ];
@@ -1172,7 +1187,7 @@ class AreaSummaryCardEditor extends HTMLElement {
   _computeHelper = (s) => {
     const h = AS_HELPERS[s.name];
     const d = s.name.startsWith("glow_") ? AS_GLOW_DEFAULTS[s.name.slice(5)] : AS_DEFAULTS[s.name];
-    if (h && d !== undefined) return `${h} (Default: ${d})`;
+    if (h && d !== undefined && d !== "") return `${h} (Default: ${d})`;
     return h;
   };
 
