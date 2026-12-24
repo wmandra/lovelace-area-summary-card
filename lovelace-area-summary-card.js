@@ -624,6 +624,35 @@ class AreaSummaryLineList extends HTMLElement {
     this._yamlMode = false;
     this._json = null;
     this._built = false;
+    this._area = "";
+    this._onlyArea = true;
+  }
+
+  /* The card's area: the add picker can list only the entities that belong to it. */
+  set area(area) {
+    this._area = area || "";
+    if (this._built) this._applyFilter();
+  }
+
+  /* An entity is in the area through its own area, or else through its device's. */
+  _inArea(entityId) {
+    const h = this._hass;
+    if (!h || !this._area) return true;
+    const reg = h.entities && h.entities[entityId];
+    const dev = reg && reg.device_id && h.devices ? h.devices[reg.device_id] : null;
+    const area = (reg && reg.area_id) || (dev && dev.area_id) || null;
+    return area === this._area;
+  }
+
+  _applyFilter() {
+    const on = !!this._area && this._onlyArea;
+    const row = this.shadowRoot.querySelector(".onlyarea");
+    if (row) {
+      row.hidden = !this._area;
+      const sw = row.querySelector("ha-switch");
+      if (sw) sw.checked = this._onlyArea;
+    }
+    this._addPicker.entityFilter = on ? (stateObj) => this._inArea(stateObj && stateObj.entity_id ? stateObj.entity_id : stateObj) : undefined;
   }
 
   set kind(kind) {
@@ -677,6 +706,7 @@ class AreaSummaryLineList extends HTMLElement {
         <div class="title"></div>
         <ha-sortable handle-selector=".handle"><div class="list"></div></ha-sortable>
         <div class="add"></div>
+        <ha-formfield class="onlyarea" label="Only entities in this area" hidden><ha-switch checked></ha-switch></ha-formfield>
       </div>
       <div class="subview" hidden>
         <div class="subhead">
@@ -698,7 +728,12 @@ class AreaSummaryLineList extends HTMLElement {
     this._addPicker.addEventListener("value-changed", (ev) => this._added(ev));
     if (this._hass) this._addPicker.hass = this._hass;
     q(".add").appendChild(this._addPicker);
+    q(".onlyarea ha-switch").addEventListener("change", (ev) => {
+      this._onlyArea = !!ev.target.checked;
+      this._applyFilter();
+    });
     this._head();
+    this._applyFilter();
   }
 
   _head() {
@@ -1172,6 +1207,8 @@ class AreaSummaryCardEditor extends HTMLElement {
     this._sensorsForm.data = this._optionData(AS_SENSOR_KEYS);
     this._statusForm.data = this._optionData(AS_STATUS_KEYS);
     this._headForm.data = this._optionData(AS_HEAD_KEYS);
+    this._sensorList.area = this._config.area || "";
+    this._statusList.area = this._config.area || "";
     this._sensorList.lines = this._sensors();
     this._statusList.lines = this._status();
     this._renderHeading();

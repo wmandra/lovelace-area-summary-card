@@ -473,6 +473,24 @@ def run():
         ev = js("window.events4[window.events4.length - 1]")
         check("turning sensors on for a card-only config is written explicitly", ev.get("show_sensors") is True, ev)
 
+        # The add picker can list only entities of the card's area.
+        js("""() => {
+          const ed = document.createElement('area-summary-card-editor');
+          ed.hass = { entities: { 'sensor.a': { area_id: 'great_room' }, 'sensor.b': { device_id: 'd1' }, 'sensor.c': { device_id: 'd2', area_id: 'great_room' }, 'sensor.d': { area_id: 'kitchen' } },
+                      devices: { d1: { area_id: 'great_room' }, d2: { area_id: 'kitchen' } } };
+          ed.setConfig({ type: 'custom:area-summary-card', area: 'great_room' });
+          document.body.appendChild(ed); window.ed7 = ed; window.ed8 = document.createElement('area-summary-card-editor');
+          window.ed8.setConfig({ type: 'custom:area-summary-card', name: 'No area' }); document.body.appendChild(window.ed8);
+        }""")
+        s7 = "window.ed7.shadowRoot.querySelector('.sensorlist').shadowRoot"
+        res = js(f"(() => {{ const f = {s7}.querySelector('.add ha-entity-picker').entityFilter; return f ? ['sensor.a', 'sensor.b', 'sensor.c', 'sensor.d', 'sensor.e'].map(id => f({{ entity_id: id }})) : null; }})()")
+        check("the add picker lists only entities in the card's area (own area, else the device's)", res == [True, True, True, False, False], res)
+        check("the switch is shown when the card has an area", js(f"!{s7}.querySelector('.onlyarea').hidden"))
+        js(f"(() => {{ const sw = {s7}.querySelector('.onlyarea ha-switch'); sw.checked = false; sw.dispatchEvent(new Event('change')); }})()")
+        check("turning the switch off lists every entity", js(f"{s7}.querySelector('.add ha-entity-picker').entityFilter") is None)
+        s8 = "window.ed8.shadowRoot.querySelector('.sensorlist').shadowRoot"
+        check("without an area there is no filter and no switch", js(f"{s8}.querySelector('.add ha-entity-picker').entityFilter") is None and js(f"{s8}.querySelector('.onlyarea').hidden"))
+
         # Status: the lines below the name, with the same row editor.
         js("""() => { const ed = document.createElement('area-summary-card-editor'); ed.setConfig({ type: 'custom:area-summary-card', status: ['sensor.humidity', { entity: 'sensor.nws_alerts', attribute: 'Alerts', for_each: '{Event}', empty: 'None' }] }); document.body.appendChild(ed); window.ed5 = ed; window.events5 = []; ed.addEventListener('config-changed', (e) => window.events5.push(e.detail.config)); }""")
         s5 = "window.ed5.shadowRoot"
