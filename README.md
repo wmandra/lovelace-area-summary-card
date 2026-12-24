@@ -25,12 +25,12 @@ below:
   - template: "Humidity is {{ 'good' if states('sensor.average_indoor_humidity')|float(0) < 60 else 'high' }} at {{ states('sensor.average_indoor_humidity') }}%"
 ```
 
-A room page with sensor chips above the name:
+A room page with sensors above the name:
 
 ```yaml
 type: custom:area-summary-card
 area: great_room
-chips:
+sensors:
   - entity: sensor.main_hvac_indoor_temperature
     icon: mdi:thermometer
   - entity: sensor.average_indoor_humidity
@@ -74,18 +74,19 @@ below:
 | --- | --- | --- |
 | `area` | | An area id. The headline shows the area's name. |
 | `name` | | The headline text. Wins over `area`. Plain text, or a template (anything with `{{`, `{%` or `{#` is rendered by Home Assistant and updates live). `""` shows no headline. With neither `area` nor `name` there is no headline. |
-| `above` | | Any card configuration. It gets the same `hass` as this card. Use `above` or `chips`, not both (the card reports an error if both are set). |
-| `chips` | `[]` | A row of small readouts above the name. Same entries as the lines below (see below), shown in a row that wraps. A single mapping or a bare entity id also works. |
+| `above` | | Any card configuration. It gets the same `hass` as this card. Use `above` or `sensors`, not both (the card reports an error if both are set). |
+| `sensors` | `[]` | (Old name: `chips`, still works.) A row of small readouts above the name. Same entries as the lines below (see below), shown in a row that wraps. A single mapping or a bare entity id also works. |
 | `below` | `[]` | A list of lines (see below). A single mapping or a bare entity id also works. |
 | `tap_action` | `none` | What tapping the headline does. Any Home Assistant action, for example `navigate`. |
 | `align` | `left` | `left`, `center` or `right`. |
 | `vertical_align` | `top` | `top`, `center`, `bottom` or `name`. Where the content sits when the card is taller than it needs to be. `name` keeps the name at the exact vertical middle of the card, with the chips or card above and the lines below growing outward, so the name is at the same height on every page whatever else the card shows. The card is only taller when you give it rows in the layout options (`grid_options: rows: 4`); with `rows: auto` it fits its content and this makes no difference. |
 | `above_width` | full width | Width of the card above: a number (pixels) or any CSS length such as `300px` or `50%`. A narrower card follows `align`. |
-| `name_icon` | none | An icon shown before the headline, for example `mdi:weather-lightning`. `area` uses the area's own icon (hidden if the area has none). Size follows `name_size`; colour and size can be set with `--area-summary-card-name-icon-color` and `--area-summary-card-name-icon-size`. |
+| `icon` | none | (Old name: `name_icon`, still works.) An icon shown before the headline, for example `mdi:weather-lightning`. `area` uses the area's own icon (hidden if the area has none). Size follows `name_size`; colour and size can be set with `--area-summary-card-name-icon-color` and `--area-summary-card-name-icon-size`. |
 | `name_size` | `60px` | Headline size. A number (pixels) or any CSS length. |
 | `below_size` | `18px` | Size of the lines below. |
 | `below_max_height` | no limit | Maximum height of the lines below: a number (pixels) or any CSS length. Taller content scrolls inside the card. |
-| `chip_size` | `14px` | Size of the chips. |
+| `chip_size` | `14px` | Size of the sensors. |
+| `sensor_tap_action` | `none` | The tap action for every sensor that has no `tap_action` of its own. `more-info` opens that sensor's entity. |
 | `line_height` | `1.1` | Headline line height. |
 
 ### Lines (`below`) and chips
@@ -144,3 +145,7 @@ The tests run in Chromium against `tests/harness.html`, which stubs the Home Ass
 ## License
 
 MIT
+
+## Editor
+
+The visual editor has two tabs. **Main** has the area, then collapsible Content (name, icon), Appearance (alignment, vertical alignment, name size, line height) and Interactions (tap action). **Sensors** lists each sensor as its own row: an entity picker, a drag handle to reorder, an X to remove and a pencil that opens that sensor's own fields (attribute, label, before and after the value, icon or the entity's own icon, template, tap action). Below the list are collapsible Appearance (sensor size) and Interactions (the tap action for all sensors). The card above the name, the lines below and the other options are left to the code editor and are never touched by the visual one.

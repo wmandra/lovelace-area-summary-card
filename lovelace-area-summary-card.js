@@ -75,9 +75,14 @@ function asNormalize(config) {
     delete out.above;
   }
   out.below = asNormalizeLines(out.below, "below");
-  out.chips = asNormalizeLines(out.chips, "chips");
+  /* 'sensors' is the new name of 'chips'; both work. A sensor without its own tap_action gets sensor_tap_action. */
+  let sensors = asNormalizeLines(config.sensors !== undefined ? config.sensors : config.chips, "sensors");
+  if (asActive(out.sensor_tap_action)) {
+    sensors = sensors.map((line) => (line.tap_action === undefined ? { ...line, tap_action: out.sensor_tap_action } : line));
+  }
+  out.chips = sensors;
   if (out.above && out.chips.length) {
-    throw new Error("Use either 'above' (a card) or 'chips', not both");
+    throw new Error("Use either 'above' (a card) or 'sensors', not both");
   }
   if (!AS_ALIGN.includes(out.align)) {
     throw new Error(`'align' must be one of: ${AS_ALIGN.join(", ")}`);
@@ -484,7 +489,7 @@ class AreaSummaryCard extends HTMLElement {
     const head = this._headline();
     this._nameEl.textContent = head.text;
     this._nameEl.hidden = head.text === "";
-    let nameIcon = c.name_icon || "";
+    let nameIcon = c.icon || c.name_icon || ""; /* name_icon is the old name of icon */
     if (nameIcon === "area") {
       const area = c.area && this._hass && this._hass.areas && this._hass.areas[c.area];
       nameIcon = (area && area.icon) || "";
@@ -527,32 +532,41 @@ if (!customElements.get("area-summary-card")) customElements.define("area-summar
 const AS_LABELS = {
   area: "Area",
   name: "Name",
+  icon: "Icon",
   align: "Alignment",
   vertical_align: "Vertical alignment",
-  above_width: "Width of the card above",
-  name_icon: "Icon next to the name",
   name_size: "Name size",
-  below_size: "Text size below",
-  below_max_height: "Maximum height of the lines below",
-  chip_size: "Chip size",
   line_height: "Name line height",
   tap_action: "Tap action on the name",
+  chip_size: "Sensor size",
+  sensor_tap_action: "Tap action on the sensors",
+  attribute: "Attribute",
+  label: "Label",
+  prefix: "Before the value",
+  suffix: "After the value",
+  auto_icon: "Use the entity's own icon",
+  template: "Template",
 };
 
 const AS_HELPERS = {
   area: "Shows the area's name. Leave empty if you give a name.",
   name: "Your own text. A template works, for example a greeting that follows the time of day.",
+  icon: "An icon shown before the name. In YAML, area uses the area's own icon.",
   align: "Where the text sits.",
   vertical_align: "Where the content sits when the card is taller than it needs to be (set the card's rows in the layout options). Name keeps the name at the exact middle of the card, with what is above and below it growing outward, so the name is at the same height on every page.",
-  above_width: "Leave empty for the full width. Any CSS length, or a number of pixels.",
-  name_icon: "An icon shown before the name. In YAML, area uses the area's own icon.",
   name_size: "Any CSS length, or a number of pixels.",
-  below_size: "Any CSS length, or a number of pixels.",
-  below_max_height: "Leave empty for no limit. The lines scroll when they are taller than this.",
-  chip_size: "Size of the chips above the name.",
   line_height: "A number such as 1.1.",
   tap_action: "What happens when you tap the name.",
+  chip_size: "Size of the sensors above the name.",
+  sensor_tap_action: "Used by every sensor that has no tap action of its own.",
+  attribute: "Show this attribute instead of the state.",
+  label: "Text before the value. auto uses the entity's name.",
+  template: "Shown instead of the entity's value. Leave empty to show the entity.",
 };
+
+const AS_MAIN_KEYS = ["area", "name", "icon", "align", "vertical_align", "name_size", "line_height", "tap_action"];
+const AS_SENSOR_KEYS = ["chip_size", "sensor_tap_action"];
+const AS_SENSOR_FIELDS = ["attribute", "label", "prefix", "suffix", "icon", "template", "tap_action"];
 
 class AreaSummaryCardEditor extends HTMLElement {
   constructor() {
@@ -561,7 +575,9 @@ class AreaSummaryCardEditor extends HTMLElement {
     this._config = { type: "custom:area-summary-card" };
     this._hass = null;
     this._built = false;
-    this._last = {};
+    this._tab = "main";
+    this._open = new Set();
+    this._sensorsJson = null;
   }
 
   setConfig(config) {
@@ -572,194 +588,347 @@ class AreaSummaryCardEditor extends HTMLElement {
 
   set hass(hass) {
     this._hass = hass;
-    if (this._form) this._form.hass = hass;
-    for (const y of Object.values(this._yamls || {})) y.hass = hass;
+    for (const el of this.shadowRoot.querySelectorAll("ha-form, ha-entity-picker")) el.hass = hass;
   }
 
-  _schema() {
+  _select(opts) {
+    return { select: { mode: "dropdown", options: opts } };
+  }
+
+  _mainSchema() {
     return [
       { name: "area", selector: { area: {} } },
-      { name: "name", selector: { text: { multiline: true } } },
       {
-        name: "align",
-        selector: {
-          select: {
-            mode: "dropdown",
-            options: [
+        type: "expandable",
+        title: "Content",
+        icon: "mdi:text",
+        schema: [
+          { name: "name", selector: { text: { multiline: true } } },
+          { name: "icon", selector: { icon: {} } },
+        ],
+      },
+      {
+        type: "expandable",
+        title: "Appearance",
+        icon: "mdi:palette-outline",
+        schema: [
+          {
+            name: "align",
+            selector: this._select([
               { value: "left", label: "Left" },
               { value: "center", label: "Center" },
               { value: "right", label: "Right" },
-            ],
+            ]),
           },
-        },
-      },
-      {
-        name: "vertical_align",
-        selector: {
-          select: {
-            mode: "dropdown",
-            options: [
+          {
+            name: "vertical_align",
+            selector: this._select([
               { value: "top", label: "Top" },
               { value: "center", label: "Center" },
               { value: "bottom", label: "Bottom" },
               { value: "name", label: "Keep the name centered" },
-            ],
+            ]),
           },
-        },
+          { name: "name_size", selector: { text: {} } },
+          { name: "line_height", selector: { text: {} } },
+        ],
       },
-      { name: "above_width", selector: { text: {} } },
-      { name: "name_icon", selector: { icon: {} } },
-      { name: "name_size", selector: { text: {} } },
-      { name: "below_size", selector: { text: {} } },
-      { name: "below_max_height", selector: { text: {} } },
-      { name: "chip_size", selector: { text: {} } },
-      { name: "line_height", selector: { text: {} } },
+      {
+        type: "expandable",
+        title: "Interactions",
+        icon: "mdi:gesture-tap",
+        schema: [{ name: "tap_action", selector: { ui_action: {} } }],
+      },
+    ];
+  }
+
+  _sensorsSchema() {
+    return [
+      {
+        type: "expandable",
+        title: "Appearance",
+        icon: "mdi:palette-outline",
+        schema: [{ name: "chip_size", selector: { text: {} } }],
+      },
+      {
+        type: "expandable",
+        title: "Interactions",
+        icon: "mdi:gesture-tap",
+        schema: [{ name: "sensor_tap_action", selector: { ui_action: {} } }],
+      },
+    ];
+  }
+
+  _sensorSchema(data) {
+    return [
+      { name: "attribute", selector: { text: {} } },
+      { name: "label", selector: { text: {} } },
+      { name: "prefix", selector: { text: {} } },
+      { name: "suffix", selector: { text: {} } },
+      { name: "auto_icon", selector: { boolean: {} } },
+      ...(data.auto_icon ? [] : [{ name: "icon", selector: { icon: {} } }]),
+      { name: "template", selector: { text: { multiline: true } } },
       { name: "tap_action", selector: { ui_action: {} } },
     ];
   }
 
+  _computeLabel = (s) => AS_LABELS[s.name] || s.name;
+  _computeHelper = (s) => {
+    const h = AS_HELPERS[s.name];
+    const d = AS_DEFAULTS[s.name];
+    if (h && d !== undefined) return `${h} (Default: ${d})`;
+    return h;
+  };
+
   _build() {
     this._built = true;
-    this._yamls = {};
     this.shadowRoot.innerHTML = `
       <style>
-        .section { margin-top: 16px; }
-        .title { font-weight: 500; margin-bottom: 4px; }
+        .tabs { display: flex; border-bottom: 1px solid var(--divider-color); margin-bottom: 16px; overflow-x: auto; }
+        .tab { appearance: none; background: none; border: 0; border-bottom: 2px solid transparent; color: var(--secondary-text-color); font: inherit; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; padding: 12px 16px; cursor: pointer; flex: 0 0 auto; }
+        .tab.active { color: var(--primary-color); border-bottom-color: var(--primary-color); }
+        .title { font-weight: 500; margin: 8px 0 4px; }
         .help { color: var(--secondary-text-color); font-size: 12px; margin-bottom: 8px; }
-        textarea { width: 100%; min-height: 120px; box-sizing: border-box; font-family: monospace; }
-        .error { color: var(--error-color, #db4437); font-size: 12px; }
+        .notice { background: var(--secondary-background-color); border-left: 4px solid var(--primary-color); border-radius: 4px; padding: 12px 16px; margin-bottom: 16px; font-size: 14px; }
+        .row { display: flex; align-items: center; gap: 4px; margin-bottom: 8px; }
+        .row .handle { cursor: grab; color: var(--secondary-text-color); display: inline-flex; padding: 4px; }
+        .row ha-entity-picker { flex: 1; min-width: 0; }
+        .iconbtn { appearance: none; background: none; border: 0; border-radius: 50%; width: 40px; height: 40px; padding: 0; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; color: var(--secondary-text-color); }
+        .iconbtn:hover { background: var(--secondary-background-color); }
+        .detail { margin: 0 0 16px 32px; padding: 8px 12px; border: 1px solid var(--divider-color); border-radius: 8px; }
+        .add { margin: 8px 0 16px; }
+        .add ha-entity-picker { display: block; }
+        ha-form { display: block; }
+        [hidden] { display: none !important; }
       </style>
-      <ha-form></ha-form>
-      <div class="section">
-        <div class="title">Card above the name</div>
-        <div class="help">YAML for any card, for example a weather card. Leave empty for none. Use this or the chips, not both: filling one clears the other.</div>
-        <div id="above"></div>
-        <div class="error" id="above-error"></div>
+      <div class="tabs">
+        <button class="tab main" data-tab="main">Main</button>
+        <button class="tab sensors" data-tab="sensors">Sensors</button>
       </div>
-      <div class="section">
-        <div class="title">Chips above the name</div>
-        <div class="help">YAML list of small readouts. Each: <code>entity</code>, optional <code>attribute</code>, <code>icon</code>, <code>label</code>, <code>prefix</code>, <code>suffix</code>, <code>template</code>, <code>tap_action</code>.</div>
-        <div id="chips"></div>
-        <div class="error" id="chips-error"></div>
-      </div>
-      <div class="section">
-        <div class="title">Lines below the name</div>
-        <div class="help">YAML list. Each line: <code>entity</code>, optional <code>attribute</code>, <code>label</code>, <code>prefix</code>, <code>suffix</code>, <code>template</code>, <code>icon</code>, <code>tap_action</code>, <code>for_each</code>, <code>empty</code> (see the README).</div>
-        <div id="below"></div>
-        <div class="error" id="below-error"></div>
+      <div class="pane main-pane"><ha-form class="mainform"></ha-form></div>
+      <div class="pane sensors-pane" hidden>
+        <div class="notice" hidden></div>
+        <div class="title">Individual sensor entities</div>
+        <ha-sortable handle-selector=".handle"><div class="list"></div></ha-sortable>
+        <div class="add"></div>
+        <ha-form class="sensorsform"></ha-form>
       </div>`;
-    this._form = this.shadowRoot.querySelector("ha-form");
-    this._form.computeLabel = (s) => AS_LABELS[s.name] || s.name;
-    this._form.computeHelper = (s) => {
-      const h = AS_HELPERS[s.name];
-      const d = AS_DEFAULTS[s.name];
-      if (h && d !== undefined) return `${h} (Default: ${d})`;
-      return h;
-    };
-    this._form.addEventListener("value-changed", (ev) => this._formChanged(ev));
-    if (this._hass) this._form.hass = this._hass;
-    for (const key of ["above", "chips", "below"]) this._buildYaml(key);
-  }
-
-  _buildYaml(key) {
-    const holder = this.shadowRoot.querySelector(`#${key}`);
-    if (customElements.get("ha-yaml-editor")) {
-      const y = document.createElement("ha-yaml-editor");
-      y.addEventListener("value-changed", (ev) => this._yamlChanged(key, ev));
-      if (this._hass) y.hass = this._hass;
-      holder.appendChild(y);
-      this._yamls[key] = y;
-    } else {
-      const area = document.createElement("textarea");
-      area.addEventListener("change", () => {
-        try {
-          const text = area.value.trim();
-          this._yamlChanged(key, { stopPropagation() {}, detail: { value: text ? JSON.parse(text) : null } });
-        } catch (err) {
-          this.shadowRoot.querySelector(`#${key}-error`).textContent = "Must be valid JSON here.";
-        }
+    for (const t of this.shadowRoot.querySelectorAll(".tab")) {
+      t.addEventListener("click", () => {
+        this._tab = t.dataset.tab;
+        this._showTab();
       });
-      holder.appendChild(area);
-      this._yamls[key] = area;
     }
+    const q = (sel) => this.shadowRoot.querySelector(sel);
+    this._mainForm = q(".mainform");
+    this._sensorsForm = q(".sensorsform");
+    for (const f of [this._mainForm, this._sensorsForm]) {
+      f.computeLabel = this._computeLabel;
+      f.computeHelper = this._computeHelper;
+      if (this._hass) f.hass = this._hass;
+    }
+    this._mainForm.schema = this._mainSchema();
+    this._sensorsForm.schema = this._sensorsSchema();
+    this._mainForm.addEventListener("value-changed", (ev) => this._optionsChanged(ev, AS_MAIN_KEYS));
+    this._sensorsForm.addEventListener("value-changed", (ev) => this._optionsChanged(ev, AS_SENSOR_KEYS));
+    this._list = q(".list");
+    this._notice = q(".notice");
+    this._sortable = q("ha-sortable");
+    this._sortable.addEventListener("item-moved", (ev) => this._moved(ev));
+    this._addHolder = q(".add");
+    this._addPicker = document.createElement("ha-entity-picker");
+    this._addPicker.addEventListener("value-changed", (ev) => this._added(ev));
+    if (this._hass) this._addPicker.hass = this._hass;
+    this._addHolder.appendChild(this._addPicker);
+    this._showTab();
   }
 
-  _setYaml(key, value) {
-    const json = JSON.stringify(value === undefined ? null : value);
-    if (json === this._last[key]) return;
-    this._last[key] = json;
-    const y = this._yamls[key];
-    if (y.tagName === "TEXTAREA") y.value = value === undefined ? "" : JSON.stringify(value, null, 2);
-    else y.defaultValue = value;
+  _showTab() {
+    const q = (sel) => this.shadowRoot.querySelector(sel);
+    q(".main-pane").hidden = this._tab !== "main";
+    q(".sensors-pane").hidden = this._tab !== "sensors";
+    for (const t of this.shadowRoot.querySelectorAll(".tab")) t.classList.toggle("active", t.dataset.tab === this._tab);
+  }
+
+  _optionData(keys) {
+    const data = {};
+    for (const key of keys) {
+      let v = this._config[key];
+      if (key === "icon" && v === undefined) v = this._config.name_icon; /* old name */
+      if (v === undefined || v === null) v = AS_DEFAULTS[key];
+      if (v !== undefined) data[key] = v;
+    }
+    return data;
+  }
+
+  _sensors() {
+    const raw = this._config.sensors !== undefined ? this._config.sensors : this._config.chips;
+    if (raw === undefined || raw === null) return [];
+    return Array.isArray(raw) ? raw : [raw];
+  }
+
+  _asObject(entry) {
+    return typeof entry === "string" ? { entity: entry } : { ...entry };
   }
 
   _refresh() {
-    const data = {};
-    for (const key of Object.keys(AS_DEFAULTS)) {
-      const v = this._config[key];
-      data[key] = v === undefined || v === null ? AS_DEFAULTS[key] : v;
+    this._mainForm.data = this._optionData(AS_MAIN_KEYS);
+    this._sensorsForm.data = this._optionData(AS_SENSOR_KEYS);
+    const hasAbove = !!this._config.above;
+    this._notice.hidden = !hasAbove;
+    this._notice.textContent = hasAbove ? "A card is set above the name (in the code editor). Sensors and a card above can't be used together, so remove the card first to add sensors." : "";
+    this._addPicker.disabled = hasAbove;
+    this._addPicker.value = "";
+    const json = JSON.stringify([this._sensors(), [...this._open]]);
+    if (json !== this._sensorsJson) {
+      this._sensorsJson = json;
+      this._renderSensors();
     }
-    for (const key of ["area", "name", "tap_action", "above_width"]) {
-      if (this._config[key] !== undefined) data[key] = this._config[key];
-    }
-    this._form.data = data;
-    this._form.schema = this._schema();
-    this._setYaml("above", this._config.above);
-    this._setYaml("chips", this._config.chips);
-    this._setYaml("below", this._config.below);
   }
 
-  _formChanged(ev) {
+  _renderSensors() {
+    this._list.innerHTML = "";
+    this._sensors().forEach((entry, i) => {
+      const obj = this._asObject(entry);
+      const row = document.createElement("div");
+      row.className = "row";
+      row.innerHTML = '<span class="handle"><ha-icon icon="mdi:drag"></ha-icon></span>';
+      const picker = document.createElement("ha-entity-picker");
+      picker.className = "picker";
+      picker.value = obj.entity || "";
+      if (this._hass) picker.hass = this._hass;
+      picker.addEventListener("value-changed", (ev) => this._entityChanged(i, ev));
+      row.appendChild(picker);
+      const rm = document.createElement("button");
+      rm.className = "iconbtn remove";
+      rm.title = "Remove";
+      rm.innerHTML = '<ha-icon icon="mdi:close"></ha-icon>';
+      rm.addEventListener("click", () => this._remove(i));
+      const ed = document.createElement("button");
+      ed.className = "iconbtn edit";
+      ed.title = "Edit";
+      ed.innerHTML = '<ha-icon icon="mdi:pencil"></ha-icon>';
+      ed.addEventListener("click", () => this._toggle(i));
+      row.append(rm, ed);
+      const wrap = document.createElement("div");
+      wrap.className = "item";
+      wrap.appendChild(row);
+      if (this._open.has(i)) wrap.appendChild(this._detail(i, obj));
+      this._list.appendChild(wrap);
+    });
+  }
+
+  _detail(i, obj) {
+    const box = document.createElement("div");
+    box.className = "detail";
+    const form = document.createElement("ha-form");
+    form.computeLabel = this._computeLabel;
+    form.computeHelper = this._computeHelper;
+    const data = {};
+    for (const k of AS_SENSOR_FIELDS) if (obj[k] !== undefined) data[k] = obj[k];
+    if (obj.icon === "auto") {
+      data.auto_icon = true;
+      delete data.icon;
+    }
+    form.data = data;
+    form.schema = this._sensorSchema(data);
+    if (this._hass) form.hass = this._hass;
+    form.addEventListener("value-changed", (ev) => this._sensorFieldsChanged(i, ev));
+    box.appendChild(form);
+    return box;
+  }
+
+  _commit(sensors, drop) {
+    const out = { ...this._config };
+    delete out.chips;
+    if (sensors.length) out.sensors = sensors;
+    else delete out.sensors;
+    this._sensorsJson = null;
+    this._fire(out);
+  }
+
+  _optionsChanged(ev, keys) {
     ev.stopPropagation();
     const value = ev.detail && ev.detail.value;
     if (!value) return;
-    const keys = [...Object.keys(AS_DEFAULTS), "area", "name", "tap_action", "above_width"];
     const out = { ...this._config };
+    if (keys.includes("icon")) delete out.name_icon;
     for (const key of keys) delete out[key];
     for (const key of keys) {
       const v = value[key];
       if (v === undefined || v === null || v === "") continue;
       if (AS_DEFAULTS[key] !== undefined && String(v) === String(AS_DEFAULTS[key])) continue;
-      if (key === "tap_action" && v.action === "none" && Object.keys(v).length === 1) continue;
+      if ((key === "tap_action" || key === "sensor_tap_action") && v.action === "none" && Object.keys(v).length === 1) continue;
       out[key] = v;
     }
     this._fire(out);
   }
 
-  _yamlChanged(key, ev) {
+  _entityChanged(i, ev) {
     ev.stopPropagation();
-    const detail = ev.detail || {};
-    if (detail.isValid === false) return;
-    const value = detail.value;
-    const error = this.shadowRoot.querySelector(`#${key}-error`);
-    const out = { ...this._config };
-    const empty = value === null || value === undefined || (Array.isArray(value) && value.length === 0) || (asIsObject(value) && Object.keys(value).length === 0);
-    if (empty) {
-      delete out[key];
-    } else if (key === "above") {
-      if (!asIsObject(value) || typeof value.type !== "string") {
-        error.textContent = "Must be a card with a 'type'.";
-        return;
-      }
-      out.above = value;
-      delete out.chips;
-    } else if (key === "chips") {
-      if (!Array.isArray(value) && !asIsObject(value)) {
-        error.textContent = "Must be a list of chips.";
-        return;
-      }
-      out.chips = value;
-      delete out.above;
-    } else {
-      if (!Array.isArray(value) && !asIsObject(value)) {
-        error.textContent = "Must be a list of lines.";
-        return;
-      }
-      out.below = value;
+    const value = ev.detail && ev.detail.value;
+    const sensors = this._sensors().slice();
+    if (!value) {
+      /* A cleared picker is ignored: the remove button is for removing. */
+      const picker = ev.target;
+      picker.value = this._asObject(sensors[i]).entity || "";
+      return;
     }
-    error.textContent = "";
-    this._last[key] = JSON.stringify(out[key] === undefined ? null : out[key]);
-    this._fire(out);
+    const was = sensors[i];
+    const obj = this._asObject(was);
+    obj.entity = value;
+    sensors[i] = typeof was === "string" && Object.keys(obj).length === 1 ? value : obj;
+    this._commit(sensors);
+  }
+
+  _sensorFieldsChanged(i, ev) {
+    ev.stopPropagation();
+    const value = ev.detail && ev.detail.value;
+    if (!value) return;
+    const sensors = this._sensors().slice();
+    const obj = this._asObject(sensors[i]);
+    for (const k of AS_SENSOR_FIELDS) delete obj[k];
+    for (const k of AS_SENSOR_FIELDS) {
+      let v = value[k];
+      if (k === "icon" && value.auto_icon) v = "auto";
+      if (v === undefined || v === null || v === "") continue;
+      if (k === "tap_action" && v.action === "none" && Object.keys(v).length === 1) continue;
+      obj[k] = v;
+    }
+    sensors[i] = obj;
+    this._commit(sensors);
+  }
+
+  _added(ev) {
+    ev.stopPropagation();
+    const value = ev.detail && ev.detail.value;
+    if (!value || this._config.above) return;
+    this._commit(this._sensors().concat([{ entity: value }]));
+  }
+
+  _remove(i) {
+    const sensors = this._sensors().slice();
+    sensors.splice(i, 1);
+    this._open = new Set([...this._open].filter((n) => n !== i).map((n) => (n > i ? n - 1 : n)));
+    this._commit(sensors);
+  }
+
+  _toggle(i) {
+    if (this._open.has(i)) this._open.delete(i);
+    else this._open.add(i);
+    this._sensorsJson = null;
+    this._refresh();
+  }
+
+  _moved(ev) {
+    ev.stopPropagation();
+    const { oldIndex, newIndex } = ev.detail || {};
+    const sensors = this._sensors().slice();
+    if (oldIndex === undefined || newIndex === undefined || oldIndex === newIndex) return;
+    const [item] = sensors.splice(oldIndex, 1);
+    sensors.splice(newIndex, 0, item);
+    this._open = new Set();
+    this._commit(sensors);
   }
 
   _fire(out) {

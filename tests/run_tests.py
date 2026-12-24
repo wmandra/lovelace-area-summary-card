@@ -318,41 +318,93 @@ def run():
         go = js("document.querySelector('area-summary-card').getGridOptions()")
         check("grid options ask for full width and automatic height", go["columns"] == "full" and go["rows"] == "auto", go)
 
-        # 13. Editor.
+        # 12b. Renamed options: icon and sensors, with the old names still working.
+        make({"name": "Alerts", "icon": "mdi:alert"})
+        check("icon shows the icon next to the name", js(f"{sr}.querySelector('.nameicon').getAttribute('icon')") == "mdi:alert")
+        make({"name": "Hi", "sensors": ["sensor.humidity", {"entity": "sensor.temp"}]})
+        check("sensors shows the sensor row", js(f"{sr}.querySelectorAll('.chip').length") == 2)
+        make({"name": "Hi", "chips": ["sensor.humidity"]})
+        check("the old chips name still works", js(f"{sr}.querySelectorAll('.chip').length") == 1)
+        check("sensors and above together are rejected", rejects({"above": {"type": "custom:stub-weather"}, "sensors": ["sensor.humidity"]}))
+        make({"name": "Hi", "sensors": ["sensor.humidity", {"entity": "sensor.temp", "tap_action": {"action": "none"}}], "sensor_tap_action": {"action": "more-info"}})
+        tap = js(f"[...{sr}.querySelectorAll('.chip')].map(c => c.classList.contains('tappable'))")
+        check("sensor_tap_action applies to sensors without their own", tap[0] is True, tap)
+        js("window.__actions = []; document.addEventListener('hass-action', (e) => window.__actions.push(e.detail.config))")
+        js(f"{sr}.querySelector('.chip').click()")
+        a = js("window.__actions")
+        check("the sensor tap acts on that sensor's entity", a and a[0]["entity"] == "sensor.humidity" and a[0]["tap_action"]["action"] == "more-info", a)
+
+        # 13. Editor: Main and Sensors tabs.
         js("""() => {
+          customElements.define('ha-sortable', class extends HTMLElement {});
           const ed = document.createElement('area-summary-card-editor');
-          ed.setConfig({ type: 'custom:area-summary-card', name: 'Hi', above: { type: 'weather-forecast' }, below: [{ entity: 'sensor.humidity' }] });
+          ed.setConfig({ type: 'custom:area-summary-card', name: 'Hi', name_icon: 'mdi:home', below: [{ entity: 'sensor.humidity' }], above_width: '50%', chips: ['sensor.humidity', { entity: 'sensor.temp', label: 'T' }] });
           window.ed = ed;
           window.events = [];
           ed.addEventListener('config-changed', (e) => window.events.push(e.detail.config));
           document.body.appendChild(ed);
         }""")
-        d = js("window.ed._form.data")
-        check("editor shows defaults for unset options", d["align"] == "left" and d["vertical_align"] == "top" and d["name_size"] == "60px" and d["below_size"] == "18px" and d["chip_size"] == "14px" and d["line_height"] == "1.1", d)
-        check("editor shows the saved name", d["name"] == "Hi", d)
-        names = js("window.ed._form.schema.map(s => s.name)")
-        check("editor offers the options", names == ["area", "name", "align", "vertical_align", "above_width", "name_icon", "name_size", "below_size", "below_max_height", "chip_size", "line_height", "tap_action"], names)
-        js("window.ed._form.dispatchEvent(new CustomEvent('value-changed', { detail: { value: { ...window.ed._form.data, align: 'center', name_size: '60px', name: 'Hello' } } }))")
+        sh = "window.ed.shadowRoot"
+        tabs = js(f"[...{sh}.querySelectorAll('.tab')].map(t => t.textContent)")
+        check("editor has a Main and a Sensors tab", tabs == ["Main", "Sensors"], tabs)
+        check("Main shows first, Sensors hidden", js(f"!{sh}.querySelector('.main-pane').hidden && {sh}.querySelector('.sensors-pane').hidden"))
+        schema = js(f"{sh}.querySelector('.mainform').schema.map(g => g.title || g.name)")
+        check("Main: area, then Content, Appearance, Interactions", schema == ["area", "Content", "Appearance", "Interactions"], schema)
+        inner = js(f"{sh}.querySelector('.mainform').schema.map(g => g.schema ? g.schema.map(s => s.name) : [])")
+        check("Main groups hold the right fields", inner == [[], ["name", "icon"], ["align", "vertical_align", "name_size", "line_height"], ["tap_action"]], inner)
+        check("groups start collapsed", js(f"{sh}.querySelector('.mainform').schema.every(g => !g.expanded)"))
+        d = js(f"{sh}.querySelector('.mainform').data")
+        check("Main shows defaults, the name and the old icon", d["align"] == "left" and d["name_size"] == "60px" and d["name"] == "Hi" and d["icon"] == "mdi:home", d)
+        js(f"{sh}.querySelector('.mainform').dispatchEvent(new CustomEvent('value-changed', {{ detail: {{ value: {{ ...{sh}.querySelector('.mainform').data, align: 'center', name_size: '60px', name: 'Hello' }} }} }}))")
         ev = js("window.events[window.events.length - 1]")
-        check("editor saves only changed values and keeps above and below", ev.get("align") == "center" and ev.get("name") == "Hello" and "name_size" not in ev and ev["above"] == {"type": "weather-forecast"} and ev["below"] == [{"entity": "sensor.humidity"}], ev)
-        js("window.ed._yamls.below.dispatchEvent(new CustomEvent('value-changed', { detail: { isValid: true, value: [{ entity: 'sensor.alarm' }] } }))")
+        check("Main saves only changed values and keeps everything else", ev.get("align") == "center" and ev.get("name") == "Hello" and "name_size" not in ev and ev["below"] == [{"entity": "sensor.humidity"}] and ev["above_width"] == "50%", ev)
+        check("the old name_icon becomes icon", ev.get("icon") == "mdi:home" and "name_icon" not in ev, ev)
+
+        js(f"{sh}.querySelector('.tab.sensors').click()")
+        check("the Sensors tab shows", js(f"{sh}.querySelector('.main-pane').hidden && !{sh}.querySelector('.sensors-pane').hidden"))
+        ents = js(f"[...{sh}.querySelectorAll('.list .picker')].map(p => p.value)")
+        check("each sensor is its own row with an entity picker", ents == ["sensor.humidity", "sensor.temp"], ents)
+        sg = js(f"{sh}.querySelector('.sensorsform').schema.map(g => [g.title, g.schema.map(s => s.name)])")
+        check("Sensors: Appearance and Interactions below the list", sg == [["Appearance", ["chip_size"]], ["Interactions", ["sensor_tap_action"]]], sg)
+
+        # edit a sensor
+        js(f"{sh}.querySelectorAll('.list .edit')[1].click()")
+        fd = js(f"{sh}.querySelector('.detail ha-form').data")
+        check("the pencil opens that sensor's own form", fd.get("label") == "T", fd)
+        js(f"{sh}.querySelector('.detail ha-form').dispatchEvent(new CustomEvent('value-changed', {{ detail: {{ value: {{ label: 'Temp', suffix: ' F', auto_icon: true, tap_action: {{ action: 'more-info' }} }} }} }}))")
         ev = js("window.events[window.events.length - 1]")
-        check("editor saves the below lines", ev["below"] == [{"entity": "sensor.alarm"}] and ev.get("align") == "center", ev)
-        n = js("window.events.length")
-        js("window.ed._yamls.above.dispatchEvent(new CustomEvent('value-changed', { detail: { isValid: true, value: { entity: 'x' } } }))")
-        check("editor ignores an above card without a type", js("window.events.length") == n and "type" in js("window.ed.shadowRoot.querySelector('#above-error').textContent") , js("window.ed.shadowRoot.querySelector('#above-error').textContent"))
-        js("window.ed._yamls.chips.dispatchEvent(new CustomEvent('value-changed', { detail: { isValid: true, value: [{ entity: 'sensor.humidity' }] } }))")
+        check("editing a sensor saves it under sensors and drops chips", "chips" not in ev and ev["sensors"][1] == {"entity": "sensor.temp", "label": "Temp", "suffix": " F", "icon": "auto", "tap_action": {"action": "more-info"}} and ev["sensors"][0] == "sensor.humidity", ev)
+        # change an entity
+        js(f"{sh}.querySelectorAll('.list .picker')[0].dispatchEvent(new CustomEvent('value-changed', {{ detail: {{ value: 'sensor.other' }} }}))")
         ev = js("window.events[window.events.length - 1]")
-        check("setting chips clears the above card", ev["chips"] == [{"entity": "sensor.humidity"}] and "above" not in ev, ev)
-        js("window.ed._yamls.above.dispatchEvent(new CustomEvent('value-changed', { detail: { isValid: true, value: { type: 'weather-forecast' } } }))")
+        check("changing a sensor's entity keeps its other settings", ev["sensors"][0] == "sensor.other" and ev["sensors"][1]["label"] == "Temp", ev)
+        # add
+        js(f"{sh}.querySelector('.add ha-entity-picker').dispatchEvent(new CustomEvent('value-changed', {{ detail: {{ value: 'sensor.new' }} }}))")
         ev = js("window.events[window.events.length - 1]")
-        check("setting the above card clears the chips", ev["above"] == {"type": "weather-forecast"} and "chips" not in ev, ev)
-        n = js("window.events.length")
-        js("window.ed._yamls.above.dispatchEvent(new CustomEvent('value-changed', { detail: { isValid: true, value: null } }))")
+        check("the bottom picker adds a sensor", ev["sensors"][-1] == {"entity": "sensor.new"} and len(ev["sensors"]) == 3, ev)
+        # move
+        js(f"{sh}.querySelector('ha-sortable').dispatchEvent(new CustomEvent('item-moved', {{ detail: {{ oldIndex: 2, newIndex: 0 }} }}))")
         ev = js("window.events[window.events.length - 1]")
-        check("clearing the above card removes it", "above" not in ev, ev)
-        js("window.ed._yamls.below.dispatchEvent(new CustomEvent('value-changed', { detail: { isValid: false, value: [] } }))")
-        check("invalid YAML is ignored", js("window.events.length") == n + 1)
+        check("dragging reorders the sensors", ev["sensors"][0] == {"entity": "sensor.new"} and ev["sensors"][1] == "sensor.other", ev)
+        # remove
+        js(f"{sh}.querySelectorAll('.list .remove')[0].click()")
+        ev = js("window.events[window.events.length - 1]")
+        check("the X removes a sensor", len(ev["sensors"]) == 2 and ev["sensors"][0] == "sensor.other", ev)
+        # appearance / interactions
+        js(f"{sh}.querySelector('.sensorsform').dispatchEvent(new CustomEvent('value-changed', {{ detail: {{ value: {{ chip_size: '18px', sensor_tap_action: {{ action: 'more-info' }} }} }} }}))")
+        ev = js("window.events[window.events.length - 1]")
+        check("sensor size and tap action are saved", ev.get("chip_size") == "18px" and ev.get("sensor_tap_action") == {"action": "more-info"} and len(ev["sensors"]) == 2, ev)
+        # clearing everything
+        js(f"{sh}.querySelectorAll('.list .remove')[0].click()")
+        js(f"{sh}.querySelectorAll('.list .remove')[0].click()")
+        ev = js("window.events[window.events.length - 1]")
+        check("removing the last sensor removes the option", "sensors" not in ev and "chips" not in ev, ev)
+
+        # above blocks sensors
+        js("""() => { const ed = document.createElement('area-summary-card-editor'); ed.setConfig({ type: 'custom:area-summary-card', above: { type: 'weather-forecast' } }); document.body.appendChild(ed); window.ed2 = ed; window.events2 = []; ed.addEventListener('config-changed', (e) => window.events2.push(e.detail.config)); }""")
+        check("a card above shows a notice on the Sensors tab", js("!window.ed2.shadowRoot.querySelector('.notice').hidden"))
+        js("window.ed2.shadowRoot.querySelector('.add ha-entity-picker').dispatchEvent(new CustomEvent('value-changed', { detail: { value: 'sensor.x' } }))")
+        check("sensors are not added next to an above card", js("window.events2.length") == 0)
 
         browser.close()
     server.shutdown()
