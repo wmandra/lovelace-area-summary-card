@@ -101,6 +101,21 @@ below:
 
 A line's text keeps its line breaks, so one template can list several items, one per line (`{% for a in items %}{{ a }}\n{% endfor %}`). Leading and trailing blank space is trimmed.
 
+#### One row per item (`for_each`)
+
+An attribute that holds a list can become one row per item, without a template:
+
+```yaml
+below:
+  - entity: sensor.nws_alerts
+    attribute: Alerts
+    for_each: "{Event}: {Headline}"
+    icon: mdi:alert-circle
+    empty: No current alerts
+```
+
+`{Field}` is replaced by that field of each item (an item that is plain text or a number is `{value}`). Each row has its own icon and the line's `tap_action`. `empty` is the one row shown when the list is empty; leave it out to show nothing. It updates with the entity, and needs an `entity` and an `attribute`. For anything beyond filling in fields, use a `template` line.
+
 Chips and lines take the same options. An entry needs an `entity` or a `template`. A missing entity shows `entity_id not found`. A template that fails shows `Template error`.
 
 ### Templates

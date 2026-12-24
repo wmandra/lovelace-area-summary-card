@@ -139,6 +139,22 @@ def run():
         make({"area": "great_room", "name_icon": "area"})
         check("area icon is hidden when the area has none", js(f"{sr}.querySelector('.nameicon').hidden") is True)
 
+        # 6c. for_each rows.
+        js("""(() => { window.states['sensor.alerts'] = { state: '2', attributes: { Alerts: [{ Event: 'Flood', Headline: 'Watch' }, { Event: 'Wind', Headline: 'Advisory' }] } }; })()""")
+        make({"below": [{"entity": "sensor.alerts", "attribute": "Alerts", "for_each": "{Event}: {Headline}", "icon": "mdi:alert", "empty": "None"}, {"entity": "sensor.humidity"}]})
+        rows = js(f"[...{sr}.querySelectorAll('.line')].map(l => [l.querySelector('.value').textContent, !!l.querySelector('.icon')])")
+        check("for_each makes a row per item, in place", rows[0] == ["Flood: Watch", True] and rows[1] == ["Wind: Advisory", True] and len(rows) == 3 and rows[2][1] is False, rows)
+        js("""(() => { window.states['sensor.alerts'] = { state: '0', attributes: { Alerts: [] } }; document.querySelector('area-summary-card').hass = makeHass(); })()""")
+        rows = js(f"[...{sr}.querySelectorAll('.line')].map(l => l.querySelector('.value').textContent)")
+        check("for_each shows the empty text", rows[0] == "None" and len(rows) == 2, rows)
+        js("""(() => { window.states['sensor.alerts'] = { state: '1', attributes: { Alerts: ['a'] } }; document.querySelector('area-summary-card').hass = makeHass(); })()""")
+        make({"below": [{"entity": "sensor.alerts", "attribute": "Alerts", "for_each": "{value}!"}]})
+        check("plain items use {value}", js(f"{sr}.querySelector('.value').textContent") == "a!")
+        make({"below": [{"entity": "sensor.alerts", "attribute": "Alerts", "for_each": "{x}"}]})
+        check("for_each hides when nothing is left", js(f"{sr}.querySelectorAll('.line').length") == 0)
+        err = js("""(() => { try { document.createElement('area-summary-card').setConfig({ below: [{ entity: 'sensor.a', for_each: '{x}' }] }); return ''; } catch (e) { return e.message; } })()""")
+        check("for_each needs an attribute", "attribute" in err, err)
+
         # 7. Lines follow state changes.
         make({"below": [{"entity": "sensor.humidity"}]})
         js("""(() => { window.states['sensor.humidity'] = { state: '61', attributes: { unit_of_measurement: '%' } };

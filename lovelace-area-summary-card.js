@@ -57,6 +57,9 @@ function asNormalizeLines(list, key) {
     if (!line.entity && !line.template) {
       throw new Error(`'${key}' entry ${i + 1} needs an 'entity' or a 'template'`);
     }
+    if (line.for_each !== undefined && (typeof line.for_each !== "string" || !line.entity || !line.attribute)) {
+      throw new Error(`'${key}' entry ${i + 1}: 'for_each' is a text with {Field} names and needs an 'entity' and an 'attribute' that holds a list`);
+    }
     return { ...line };
   });
 }
@@ -205,6 +208,7 @@ class AreaSummaryCard extends HTMLElement {
           font-weight: var(--area-summary-card-below-weight, 400);
           line-height: 1.3;
         }
+        .group { display: contents; }
         .line[hidden] { display: none; }
         .label { opacity: var(--area-summary-card-label-opacity, 0.7); margin-right: 0.75em; }
         .line { display: flex; align-items: center; gap: 0.5em; }
@@ -244,9 +248,9 @@ class AreaSummaryCard extends HTMLElement {
 
     this._makeTappable(this._nameEl, c.tap_action, { tap_action: c.tap_action });
 
-    this._lineEls = c.below.map((def) => this._buildLine(def, "line", this._linesEl));
+    this._lineEls = c.below.map((def) => this._buildAny(def, "line", this._linesEl));
     this._chipsEl = root.querySelector(".chips");
-    this._chipEls = c.chips.map((def) => this._buildLine(def, "chip", this._chipsEl));
+    this._chipEls = c.chips.map((def) => this._buildAny(def, "chip", this._chipsEl));
     this._chipsEl.hidden = this._chipEls.length === 0;
     this._linesEl.hidden = this._lineEls.length === 0;
 
@@ -258,6 +262,49 @@ class AreaSummaryCard extends HTMLElement {
         this._aboveEl.appendChild(card);
       });
     }
+  }
+
+  _buildAny(def, cls, container) {
+    if (def.for_each === undefined) return this._buildLine(def, cls, container);
+    const wrap = document.createElement("div");
+    wrap.className = "group";
+    container.appendChild(wrap);
+    return { group: true, wrap, def, cls, sig: null };
+  }
+
+  _updateGroup(rec) {
+    const { def, wrap, cls } = rec;
+    const hass = this._hass;
+    let texts = [];
+    let error = false;
+    const stateObj = hass && hass.states && hass.states[def.entity];
+    if (hass && !stateObj) {
+      texts = [`${def.entity} not found`];
+      error = true;
+    } else if (stateObj) {
+      const raw = stateObj.attributes ? stateObj.attributes[def.attribute] : undefined;
+      const items = Array.isArray(raw) ? raw : [];
+      const fill = (item) =>
+        def.for_each.replace(/\{([^{}]+)\}/g, (m, k) => {
+          const v = asIsObject(item) ? item[k.trim()] : k.trim() === "value" ? item : undefined;
+          return v === undefined || v === null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v);
+        }).trim();
+      texts = items.map(fill).filter((t) => t !== "");
+      if (!texts.length && def.empty) texts = [String(def.empty)];
+    }
+    const sig = JSON.stringify([texts, error]);
+    if (sig === rec.sig) return;
+    rec.sig = sig;
+    wrap.textContent = "";
+    texts.forEach((t) => {
+      const row = this._buildLine({ icon: def.icon, tap_action: def.tap_action, entity: def.entity, prefix: def.prefix, suffix: def.suffix }, cls, wrap);
+      row.value.textContent = `${def.prefix || ""}${t}${def.suffix || ""}`;
+      row.value.classList.toggle("error", error);
+      if (row.icon && def.icon === "auto") {
+        row.icon.hass = hass;
+        row.icon.stateObj = stateObj;
+      }
+    });
   }
 
   _buildLine(def, cls, container) {
@@ -436,8 +483,8 @@ class AreaSummaryCard extends HTMLElement {
     this._nameIconEl.hidden = !nameIcon || head.text === "";
     this._nameRowEl.hidden = head.text === "";
     this._nameEl.classList.toggle("error", head.error);
-    this._lineEls.forEach((rec, i) => this._updateLine(rec, `line${i}`));
-    this._chipEls.forEach((rec, i) => this._updateLine(rec, `chip${i}`));
+    this._lineEls.forEach((rec, i) => (rec.group ? this._updateGroup(rec) : this._updateLine(rec, `line${i}`)));
+    this._chipEls.forEach((rec, i) => (rec.group ? this._updateGroup(rec) : this._updateLine(rec, `chip${i}`)));
   }
 
   _updateLine({ el, label, value, def, icon }, key) {
@@ -578,7 +625,7 @@ class AreaSummaryCardEditor extends HTMLElement {
       </div>
       <div class="section">
         <div class="title">Lines below the name</div>
-        <div class="help">YAML list. Each line: <code>entity</code>, optional <code>attribute</code>, <code>label</code>, <code>prefix</code>, <code>suffix</code>, <code>template</code>, <code>icon</code>, <code>tap_action</code> (see the README).</div>
+        <div class="help">YAML list. Each line: <code>entity</code>, optional <code>attribute</code>, <code>label</code>, <code>prefix</code>, <code>suffix</code>, <code>template</code>, <code>icon</code>, <code>tap_action</code>, <code>for_each</code>, <code>empty</code> (see the README).</div>
         <div id="below"></div>
         <div class="error" id="below-error"></div>
       </div>`;
