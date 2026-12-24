@@ -67,23 +67,36 @@ function asNormalizeLines(list, key) {
 function asNormalize(config) {
   if (!asIsObject(config)) throw new Error("Invalid configuration");
   const out = { ...AS_DEFAULTS, ...config };
-  if (out.above !== undefined && out.above !== null) {
-    if (!asIsObject(out.above) || typeof out.above.type !== "string") {
-      throw new Error("'above' must be a card configuration with a 'type'");
+  /* 'heading_card' is the new name of 'above'; both work. */
+  const rawCard = config.heading_card !== undefined && config.heading_card !== null ? config.heading_card : config.above;
+  if (rawCard !== undefined && rawCard !== null) {
+    if (!asIsObject(rawCard) || typeof rawCard.type !== "string") {
+      throw new Error("'heading_card' must be a card configuration with a 'type'");
     }
+    out.above = rawCard;
   } else {
     delete out.above;
   }
+  delete out.heading_card;
   out.below = asNormalizeLines(out.below, "below");
   /* 'sensors' is the new name of 'chips'; both work. A sensor without its own tap_action gets sensor_tap_action. */
   let sensors = asNormalizeLines(config.sensors !== undefined ? config.sensors : config.chips, "sensors");
   if (asActive(out.sensor_tap_action)) {
     sensors = sensors.map((line) => (line.tap_action === undefined ? { ...line, tap_action: out.sensor_tap_action } : line));
   }
-  out.chips = sensors;
-  if (out.above && out.chips.length) {
-    throw new Error("Use either 'above' (a card) or 'sensors', not both");
+  /* show_sensors picks what sits above the name: the sensors (default) or the heading card. A config
+     from before show_sensors existed, with a card and no sensors, keeps showing its card. */
+  let showSensors = config.show_sensors;
+  if (showSensors === undefined || showSensors === null) {
+    if (out.above && sensors.length) {
+      throw new Error("Use either 'heading_card' or 'sensors', not both (or set 'show_sensors')");
+    }
+    showSensors = !(out.above && !sensors.length);
   }
+  showSensors = showSensors !== false && showSensors !== "false";
+  if (showSensors) delete out.above;
+  else sensors = [];
+  out.chips = sensors;
   if (!AS_ALIGN.includes(out.align)) {
     throw new Error(`'align' must be one of: ${AS_ALIGN.join(", ")}`);
   }
@@ -351,7 +364,7 @@ class AreaSummaryCard extends HTMLElement {
       const helpers = await window.loadCardHelpers();
       return helpers.createCardElement(config);
     } catch (err) {
-      console.error("area-summary-card: could not create the 'above' card", err);
+      console.error("area-summary-card: could not create the heading card", err);
       return null;
     }
   }
@@ -538,6 +551,7 @@ const AS_LABELS = {
   name_size: "Name size",
   line_height: "Name line height",
   tap_action: "Tap action on the name",
+  show_sensors: "Show sensors",
   chip_size: "Sensor size",
   sensor_tap_action: "Tap action on the sensors",
   attribute: "Attribute",
@@ -552,6 +566,7 @@ const AS_HELPERS = {
   area: "Shows the area's name. Leave empty if you give a name.",
   name: "Your own text. A template works, for example a greeting that follows the time of day.",
   icon: "An icon shown before the name. In YAML, area uses the area's own icon.",
+  show_sensors: "On shows the sensors above the name. Off shows a card of your choice there instead (the Heading tab).",
   align: "Where the text sits.",
   vertical_align: "Where the content sits when the card is taller than it needs to be (set the card's rows in the layout options). Name keeps the name at the exact middle of the card, with what is above and below it growing outward, so the name is at the same height on every page.",
   name_size: "Any CSS length, or a number of pixels.",
@@ -564,7 +579,7 @@ const AS_HELPERS = {
   template: "Shown instead of the entity's value. Leave empty to show the entity.",
 };
 
-const AS_MAIN_KEYS = ["area", "name", "icon", "align", "vertical_align", "name_size", "line_height", "tap_action"];
+const AS_MAIN_KEYS = ["area", "name", "icon", "show_sensors", "align", "vertical_align", "name_size", "line_height", "tap_action"];
 const AS_SENSOR_KEYS = ["chip_size", "sensor_tap_action"];
 const AS_SENSOR_FIELDS = ["attribute", "label", "prefix", "suffix", "icon", "template", "tap_action"];
 const AS_SENSOR_TITLE = "Sensor editor";
@@ -590,7 +605,7 @@ class AreaSummaryCardEditor extends HTMLElement {
 
   set hass(hass) {
     this._hass = hass;
-    for (const el of this.shadowRoot.querySelectorAll("ha-form, ha-entity-picker")) el.hass = hass;
+    for (const el of this.shadowRoot.querySelectorAll("ha-form, ha-entity-picker, hui-card-picker, hui-card-element-editor, ha-yaml-editor")) el.hass = hass;
   }
 
   _select(opts) {
@@ -608,6 +623,12 @@ class AreaSummaryCardEditor extends HTMLElement {
           { name: "name", selector: { text: { multiline: true } } },
           { name: "icon", selector: { icon: {} } },
         ],
+      },
+      {
+        type: "expandable",
+        title: "Features",
+        icon: "mdi:tune-variant",
+        schema: [{ name: "show_sensors", selector: { boolean: {} } }],
       },
       {
         type: "expandable",
@@ -701,6 +722,8 @@ class AreaSummaryCardEditor extends HTMLElement {
         .subhead { display: flex; align-items: center; gap: 4px; margin-bottom: 8px; }
         .subhead .subtitle { flex: 1; font-size: 16px; font-weight: 500; }
         .subyaml { display: block; }
+        .headhead { display: flex; align-items: center; padding: 0 0 8px; }
+        .headhead .grow { flex: 1; }
         .add { margin: 8px 0 16px; }
         .add ha-entity-picker { display: block; }
         ha-form { display: block; }
@@ -709,11 +732,11 @@ class AreaSummaryCardEditor extends HTMLElement {
       <div class="tabs">
         <button class="tab main" data-tab="main">Main</button>
         <button class="tab sensors" data-tab="sensors">Sensors</button>
+        <button class="tab heading" data-tab="heading" hidden>Heading</button>
       </div>
       <div class="pane main-pane"><ha-form class="mainform"></ha-form></div>
       <div class="pane sensors-pane" hidden>
         <div class="listview">
-          <div class="notice" hidden></div>
           <div class="title">Individual sensor entities</div>
           <ha-sortable handle-selector=".handle"><div class="list"></div></ha-sortable>
           <div class="add"></div>
@@ -727,6 +750,14 @@ class AreaSummaryCardEditor extends HTMLElement {
           </div>
           <div class="subbody"></div>
         </div>
+      <div class="pane heading-pane" hidden>
+        <div class="notice">The card shown above the name instead of the sensors. Any card works, for example a weather card.</div>
+        <div class="headhead" hidden>
+          <button class="iconbtn headtoggle" title="Show code editor"><ha-icon icon="mdi:code-braces"></ha-icon></button>
+          <span class="grow"></span>
+          <button class="iconbtn headdelete" title="Remove the card"><ha-icon icon="mdi:delete"></ha-icon></button>
+        </div>
+        <div class="headbody"></div>
       </div>`;
     for (const t of this.shadowRoot.querySelectorAll(".tab")) {
       t.addEventListener("click", () => {
@@ -747,7 +778,10 @@ class AreaSummaryCardEditor extends HTMLElement {
     this._mainForm.addEventListener("value-changed", (ev) => this._optionsChanged(ev, AS_MAIN_KEYS));
     this._sensorsForm.addEventListener("value-changed", (ev) => this._optionsChanged(ev, AS_SENSOR_KEYS));
     this._list = q(".list");
-    this._notice = q(".notice");
+    q(".headtoggle").addEventListener("click", () => {
+      if (this._headEditor && this._headEditor.toggleMode) this._headEditor.toggleMode();
+    });
+    q(".headdelete").addEventListener("click", () => this._headChanged(null));
     this._sortable = q("ha-sortable");
     this._sortable.addEventListener("item-moved", (ev) => this._moved(ev));
     q(".back").addEventListener("click", () => this._back());
@@ -763,10 +797,28 @@ class AreaSummaryCardEditor extends HTMLElement {
     this._showTab();
   }
 
+  /* Sensors (the default) or the heading card sit above the name. A config from before show_sensors
+     existed, with a card and no sensors, keeps showing its card. */
+  _showSensors() {
+    const v = this._config.show_sensors;
+    if (v !== undefined && v !== null) return v !== false && v !== "false";
+    return !(this._headCard() && !this._sensors().length);
+  }
+
+  _headCard() {
+    const c = this._config.heading_card !== undefined ? this._config.heading_card : this._config.above;
+    return c && typeof c === "object" ? c : null;
+  }
+
   _showTab() {
     const q = (sel) => this.shadowRoot.querySelector(sel);
+    const sensors = this._showSensors();
+    q(".tab.sensors").hidden = !sensors;
+    q(".tab.heading").hidden = sensors;
+    if ((this._tab === "sensors" && !sensors) || (this._tab === "heading" && sensors)) this._tab = "main";
     q(".main-pane").hidden = this._tab !== "main";
     q(".sensors-pane").hidden = this._tab !== "sensors";
+    q(".heading-pane").hidden = this._tab !== "heading";
     for (const t of this.shadowRoot.querySelectorAll(".tab")) t.classList.toggle("active", t.dataset.tab === this._tab);
   }
 
@@ -778,6 +830,7 @@ class AreaSummaryCardEditor extends HTMLElement {
       if (v === undefined || v === null) v = AS_DEFAULTS[key];
       if (v !== undefined) data[key] = v;
     }
+    if (keys.includes("show_sensors")) data.show_sensors = this._showSensors();
     return data;
   }
 
@@ -794,11 +847,9 @@ class AreaSummaryCardEditor extends HTMLElement {
   _refresh() {
     this._mainForm.data = this._optionData(AS_MAIN_KEYS);
     this._sensorsForm.data = this._optionData(AS_SENSOR_KEYS);
-    const hasAbove = !!this._config.above;
-    this._notice.hidden = !hasAbove;
-    this._notice.textContent = hasAbove ? "A card is set above the name (in the code editor). Sensors and a card above can't be used together, so remove the card first to add sensors." : "";
-    this._addPicker.disabled = hasAbove;
     this._addPicker.value = "";
+    this._renderHeading();
+    this._showTab();
     const json = JSON.stringify(this._sensors());
     if (json !== this._sensorsJson) {
       this._sensorsJson = json;
@@ -935,6 +986,12 @@ class AreaSummaryCardEditor extends HTMLElement {
     for (const key of keys) delete out[key];
     for (const key of keys) {
       const v = value[key];
+      if (key === "show_sensors") {
+        /* Only written when it is not the default, or when an older card-only config needs it to stay explicit. */
+        if (v === false) out.show_sensors = false;
+        else if (this._headCard() && !this._sensors().length) out.show_sensors = true;
+        continue;
+      }
       if (v === undefined || v === null || v === "") continue;
       if (AS_DEFAULTS[key] !== undefined && String(v) === String(AS_DEFAULTS[key])) continue;
       if ((key === "tap_action" || key === "sensor_tap_action") && v.action === "none" && Object.keys(v).length === 1) continue;
@@ -986,7 +1043,7 @@ class AreaSummaryCardEditor extends HTMLElement {
   _added(ev) {
     ev.stopPropagation();
     const value = ev.detail && ev.detail.value;
-    if (!value || this._config.above) return;
+    if (!value) return;
     this._commit(this._sensors().concat([{ entity: value }]));
   }
 
@@ -1004,6 +1061,110 @@ class AreaSummaryCardEditor extends HTMLElement {
     const [item] = sensors.splice(oldIndex, 1);
     sensors.splice(newIndex, 0, item);
     this._commit(sensors);
+  }
+
+  /* The heading card: Home Assistant's card editor, or a card picker when none is set. */
+  _renderHeading() {
+    const body = this.shadowRoot.querySelector(".headbody");
+    const head = this.shadowRoot.querySelector(".headhead");
+    const card = this._headCard();
+    const json = JSON.stringify(card);
+    if (json === this._headJson && this._headBuilt) return;
+    if (this._headBuilt && json === this._headEmitted) {
+      this._headJson = json;
+      return;
+    }
+    this._headJson = json;
+    this._headBuilt = true;
+    body.innerHTML = "";
+    this._headEditor = null;
+    head.hidden = !card;
+    if (!card) {
+      if (customElements.get("hui-card-picker")) {
+        const picker = document.createElement("hui-card-picker");
+        if (this._hass) picker.hass = this._hass;
+        if (this._lovelace) picker.lovelace = this._lovelace;
+        picker.addEventListener("config-changed", (ev) => {
+          ev.stopPropagation();
+          if (ev.detail && ev.detail.config) this._headChanged(ev.detail.config);
+        });
+        body.appendChild(picker);
+      } else {
+        body.appendChild(this._headYaml(null));
+      }
+      return;
+    }
+    if (customElements.get("hui-card-element-editor")) {
+      const ed = document.createElement("hui-card-element-editor");
+      if (this._hass) ed.hass = this._hass;
+      if (this._lovelace) ed.lovelace = this._lovelace;
+      ed.value = card;
+      ed.addEventListener("config-changed", (ev) => {
+        ev.stopPropagation();
+        const d = ev.detail || {};
+        if (!d.config) return;
+        this._headEmitted = JSON.stringify(d.config);
+        this._headChanged(d.config);
+        const t = this.shadowRoot.querySelector(".headtoggle");
+        if (t && d.guiModeAvailable !== undefined) t.disabled = !d.guiModeAvailable;
+      });
+      ed.addEventListener("GUImode-changed", (ev) => {
+        ev.stopPropagation();
+        const d = ev.detail || {};
+        const t = this.shadowRoot.querySelector(".headtoggle");
+        if (!t) return;
+        t.disabled = d.guiModeAvailable === false;
+        t.title = d.guiMode === false ? "Show visual editor" : "Show code editor";
+        t.innerHTML = `<ha-icon icon="${d.guiMode === false ? "mdi:list-box-outline" : "mdi:code-braces"}"></ha-icon>`;
+      });
+      this._headEditor = ed;
+      body.appendChild(ed);
+    } else {
+      body.appendChild(this._headYaml(card));
+    }
+  }
+
+  _headYaml(card) {
+    const y = document.createElement(customElements.get("ha-yaml-editor") ? "ha-yaml-editor" : "textarea");
+    y.className = "subyaml";
+    const handle = (value) => {
+      if (value === null || value === undefined || (asIsObject(value) && !Object.keys(value).length)) this._headChanged(null);
+      else if (asIsObject(value) && typeof value.type === "string") {
+        this._headEmitted = JSON.stringify(value);
+        this._headChanged(value);
+      }
+    };
+    if (y.tagName === "TEXTAREA") {
+      y.value = card ? JSON.stringify(card, null, 2) : "";
+      y.addEventListener("change", () => {
+        try {
+          handle(y.value.trim() ? JSON.parse(y.value) : null);
+        } catch (err) {
+          /* keep typing */
+        }
+      });
+    } else {
+      y.defaultValue = card;
+      if (this._hass) y.hass = this._hass;
+      y.addEventListener("value-changed", (ev) => {
+        ev.stopPropagation();
+        if (ev.detail && ev.detail.isValid !== false) handle(ev.detail.value);
+      });
+    }
+    return y;
+  }
+
+  _headChanged(card) {
+    const out = { ...this._config };
+    delete out.above;
+    if (card) out.heading_card = card;
+    else delete out.heading_card;
+    if (!card) this._headEmitted = null;
+    this._fire(out);
+  }
+
+  set lovelace(lovelace) {
+    this._lovelace = lovelace;
   }
 
   _fire(out) {
