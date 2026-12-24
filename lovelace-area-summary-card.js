@@ -32,6 +32,10 @@ const AS_RENAMED = {
   below_max_height: "status_max_height",
 };
 
+/* occupancy.options defaults: a warm glow that breathes slowly behind the name while the room is occupied. */
+const AS_GLOW_DEFAULTS = { color: "#ffc45a", strength: 30, pulse: 8, edge: "medium" };
+const AS_GLOW_EDGES = { soft: 100, medium: 45, crisp: 12 };
+
 const AS_ALIGN = ["left", "center", "right"];
 const AS_VALIGN = ["top", "center", "bottom", "name"];
 
@@ -73,6 +77,29 @@ function asNormalizeLines(list, key) {
     }
     return { ...line };
   });
+}
+
+/* occupancy: { entity: <id or list of ids>, options: { color, strength, pulse, edge } } -> { entities, color, strength, pulse, edge } */
+function asNormalizeOccupancy(raw) {
+  if (raw === undefined || raw === null) return null;
+  if (!asIsObject(raw)) throw new Error("'occupancy' must have an 'entity' and optional 'options'");
+  const list = Array.isArray(raw.entity) ? raw.entity : raw.entity === undefined || raw.entity === null ? [] : [raw.entity];
+  const entities = list.filter((e) => typeof e === "string" && e.trim() !== "").map((e) => e.trim());
+  if (!entities.length) return null;
+  const opts = raw.options === undefined || raw.options === null ? {} : raw.options;
+  if (!asIsObject(opts)) throw new Error("'occupancy.options' must be a mapping");
+  const g = { ...AS_GLOW_DEFAULTS };
+  for (const key of Object.keys(opts)) {
+    if (!(key in AS_GLOW_DEFAULTS)) throw new Error(`'occupancy.options.${key}' is not an option (color, strength, pulse, edge)`);
+    if (opts[key] !== undefined && opts[key] !== null && opts[key] !== "") g[key] = opts[key];
+  }
+  g.strength = Number(g.strength);
+  g.pulse = Number(g.pulse);
+  if (!Number.isFinite(g.strength) || g.strength < 0 || g.strength > 100) throw new Error("'occupancy.options.strength' must be a percentage from 0 to 100");
+  if (!Number.isFinite(g.pulse) || g.pulse <= 0) throw new Error("'occupancy.options.pulse' must be a number of seconds above 0");
+  if (!(g.edge in AS_GLOW_EDGES)) throw new Error(`'occupancy.options.edge' must be one of: ${Object.keys(AS_GLOW_EDGES).join(", ")}`);
+  if (typeof g.color !== "string") throw new Error("'occupancy.options.color' must be a CSS color");
+  return { entities, ...g };
 }
 
 function asNormalize(config) {
@@ -120,6 +147,8 @@ function asNormalize(config) {
   if (out.name !== undefined && out.name !== null && typeof out.name !== "string") {
     out.name = String(out.name);
   }
+  out.glow = asNormalizeOccupancy(config.occupancy);
+  delete out.occupancy;
   return out;
 }
 
@@ -245,6 +274,32 @@ class AreaSummaryCard extends HTMLElement {
           line-height: 1.3;
         }
         .group { display: contents; }
+        .namerow { position: relative; isolation: isolate; }
+        .glow {
+          position: absolute;
+          z-index: -1;
+          pointer-events: none;
+          left: var(--area-summary-card-glow-x, 25%);
+          top: 50%;
+          width: var(--area-summary-card-glow-size, calc(var(--area-summary-card-name-size, 60px) * 5));
+          aspect-ratio: 1;
+          border-radius: 50%;
+          background: radial-gradient(closest-side, color-mix(in srgb, var(--glow-color) var(--glow-strength), transparent) var(--glow-solid), transparent 100%);
+          transform: translate(-50%, -50%) scale(0.82);
+          opacity: 0;
+          transition: opacity 0.6s ease;
+        }
+        .root.center .glow { --area-summary-card-glow-x: 50%; }
+        .root.right .glow { --area-summary-card-glow-x: 75%; }
+        .glow.on { opacity: 1; animation: glow-pulse var(--glow-pulse, 8s) ease-in-out infinite; }
+        .glow[hidden] { display: none; }
+        @keyframes glow-pulse {
+          0%, 100% { transform: translate(-50%, -50%) scale(0.82); opacity: 0.5; }
+          50% { transform: translate(-50%, -50%) scale(1.12); opacity: 1; }
+        }
+        @media (prefers-reduced-motion: reduce) {
+          .glow.on { animation: none; transform: translate(-50%, -50%) scale(1); opacity: 0.8; }
+        }
         .line[hidden] { display: none; }
         .label { opacity: var(--area-summary-card-label-opacity, 0.7); margin-right: 0.75em; }
         .line { display: flex; align-items: center; gap: 0.5em; }
@@ -259,7 +314,7 @@ class AreaSummaryCard extends HTMLElement {
       <div class="root ${c.align} v-${c.vertical_align}">
         <div class="above"></div>
         <div class="chips" hidden></div>
-        <div class="namerow" hidden><ha-icon class="nameicon" hidden></ha-icon><div class="name" hidden></div></div>
+        <div class="namerow" hidden><div class="glow" hidden></div><ha-icon class="nameicon" hidden></ha-icon><div class="name" hidden></div></div>
         <div class="lines" hidden></div>
       </div>`;
     const rootEl = root.querySelector(".root");
@@ -280,6 +335,16 @@ class AreaSummaryCard extends HTMLElement {
     const sw = asLength(c.sensor_width);
     if (sw) root.querySelector(".chips").style.width = sw;
 
+    this._glowEl = root.querySelector(".glow");
+    if (c.glow) {
+      const g = c.glow;
+      const set = (k, v) => this._glowEl.style.setProperty(k, v);
+      /* The color and strength can come from the theme when the card does not set them. */
+      set("--glow-color", g.color !== AS_GLOW_DEFAULTS.color ? g.color : `var(--area-summary-card-glow-color, ${AS_GLOW_DEFAULTS.color})`);
+      set("--glow-strength", g.strength !== AS_GLOW_DEFAULTS.strength ? `${g.strength}%` : `var(--area-summary-card-glow-strength, ${AS_GLOW_DEFAULTS.strength}%)`);
+      set("--glow-solid", `${100 - AS_GLOW_EDGES[g.edge]}%`);
+      set("--glow-pulse", `${g.pulse}s`);
+    }
     this._nameEl = root.querySelector(".name");
     this._nameRowEl = root.querySelector(".namerow");
     this._nameIconEl = root.querySelector(".nameicon");
@@ -524,6 +589,12 @@ class AreaSummaryCard extends HTMLElement {
     this._nameIconEl.hidden = !nameIcon || head.text === "";
     this._nameRowEl.hidden = head.text === "";
     this._nameEl.classList.toggle("error", head.error);
+    if (c.glow && this._glowEl) {
+      const states = (this._hass && this._hass.states) || {};
+      const occupied = c.glow.entities.some((id) => states[id] && states[id].state === "on");
+      this._glowEl.hidden = false;
+      this._glowEl.classList.toggle("on", occupied);
+    }
     this._lineEls.forEach((rec, i) => (rec.group ? this._updateGroup(rec) : this._updateLine(rec, `line${i}`)));
     this._chipEls.forEach((rec, i) => (rec.group ? this._updateGroup(rec) : this._updateLine(rec, `chip${i}`)));
   }
@@ -579,6 +650,11 @@ const AS_LABELS = {
   template: "Template",
   for_each: "One row per item of a list",
   empty: "Text when the list is empty",
+  occupancy_entity: "Occupancy sensor",
+  glow_color: "Color",
+  glow_strength: "Strength",
+  glow_pulse: "Pulse length",
+  glow_edge: "Edge",
 };
 
 const AS_HELPERS = {
@@ -602,12 +678,18 @@ const AS_HELPERS = {
   template: "Shown instead of the entity's value. Leave empty to show the entity.",
   for_each: "Needs an attribute that holds a list. Write the row with {Field} names from each item, for example {Event}: {Headline} ({value} for a plain list).",
   empty: "Shown when the list has no items.",
+  occupancy_entity: "The glow pulses behind the name while any of these is on. Leave empty for no glow.",
+  glow_color: "Any CSS color, for example #ffc45a or var(--primary-color).",
+  glow_strength: "How bright the glow is, in percent.",
+  glow_pulse: "Seconds for one full pulse.",
+  glow_edge: "How soft the edge of the glow is.",
 };
 
 const AS_MAIN_KEYS = ["area", "name", "icon", "show_sensors", "align", "vertical_align", "name_size", "line_height", "tap_action"];
 const AS_SENSOR_KEYS = ["chip_size", "sensor_width", "sensor_tap_action"];
 const AS_HEAD_KEYS = ["heading_width"];
 const AS_STATUS_KEYS = ["status_size", "status_max_height"];
+const AS_GLOW_KEYS = ["glow_color", "glow_strength", "glow_pulse", "glow_edge"];
 const AS_SENSOR_FIELDS = ["attribute", "label", "prefix", "suffix", "icon", "template", "tap_action"];
 const AS_LINE_FIELDS = [...AS_SENSOR_FIELDS, "for_each", "empty"];
 
@@ -1028,6 +1110,30 @@ class AreaSummaryCardEditor extends HTMLElement {
     ];
   }
 
+  _occupancySchema() {
+    return [
+      { name: "occupancy_entity", selector: { entity: { multiple: true } } },
+      {
+        type: "expandable",
+        title: "Appearance",
+        icon: "mdi:palette-outline",
+        schema: [
+          { name: "glow_color", selector: { text: {} } },
+          { name: "glow_strength", selector: { number: { min: 0, max: 100, step: 5, mode: "slider", unit_of_measurement: "%" } } },
+          { name: "glow_pulse", selector: { number: { min: 1, max: 30, step: 0.5, mode: "slider", unit_of_measurement: "s" } } },
+          {
+            name: "glow_edge",
+            selector: this._select([
+              { value: "soft", label: "Soft" },
+              { value: "medium", label: "Medium" },
+              { value: "crisp", label: "Crisp" },
+            ]),
+          },
+        ],
+      },
+    ];
+  }
+
   _statusSchema() {
     return [
       {
@@ -1065,7 +1171,7 @@ class AreaSummaryCardEditor extends HTMLElement {
   _computeLabel = (s) => AS_LABELS[s.name] || s.name;
   _computeHelper = (s) => {
     const h = AS_HELPERS[s.name];
-    const d = AS_DEFAULTS[s.name];
+    const d = s.name.startsWith("glow_") ? AS_GLOW_DEFAULTS[s.name.slice(5)] : AS_DEFAULTS[s.name];
     if (h && d !== undefined) return `${h} (Default: ${d})`;
     return h;
   };
@@ -1092,6 +1198,7 @@ class AreaSummaryCardEditor extends HTMLElement {
         <button class="tab sensors" data-tab="sensors">Sensors</button>
         <button class="tab heading" data-tab="heading">Heading</button>
         <button class="tab status" data-tab="status">Status</button>
+        <button class="tab occupancy" data-tab="occupancy">Occupancy</button>
       </div>
       <div class="pane main-pane"><ha-form class="mainform"></ha-form></div>
       <div class="pane sensors-pane" hidden>
@@ -1102,6 +1209,9 @@ class AreaSummaryCardEditor extends HTMLElement {
       <div class="pane status-pane" hidden>
         <area-summary-line-list class="statuslist"></area-summary-line-list>
         <ha-form class="statusform"></ha-form>
+      </div>
+      <div class="pane occupancy-pane" hidden>
+        <ha-form class="occform"></ha-form>
       </div>
       <div class="pane heading-pane" hidden>
         <div class="notice off" hidden>Not shown right now: Show sensors is on, so the sensors are shown instead.</div>
@@ -1125,7 +1235,8 @@ class AreaSummaryCardEditor extends HTMLElement {
     this._sensorsForm = q(".sensorsform");
     this._statusForm = q(".statusform");
     this._headForm = q(".headform");
-    for (const f of [this._mainForm, this._sensorsForm, this._statusForm, this._headForm]) {
+    this._occForm = q(".occform");
+    for (const f of [this._mainForm, this._sensorsForm, this._statusForm, this._headForm, this._occForm]) {
       f.computeLabel = this._computeLabel;
       f.computeHelper = this._computeHelper;
       if (this._hass) f.hass = this._hass;
@@ -1134,6 +1245,8 @@ class AreaSummaryCardEditor extends HTMLElement {
     this._sensorsForm.schema = this._sensorsSchema();
     this._statusForm.schema = this._statusSchema();
     this._headForm.schema = this._headSchema();
+    this._occForm.schema = this._occupancySchema();
+    this._occForm.addEventListener("value-changed", (ev) => this._occupancyChanged(ev));
     this._statusForm.addEventListener("value-changed", (ev) => this._optionsChanged(ev, AS_STATUS_KEYS));
     this._headForm.addEventListener("value-changed", (ev) => this._optionsChanged(ev, AS_HEAD_KEYS));
     this._mainForm.addEventListener("value-changed", (ev) => this._optionsChanged(ev, AS_MAIN_KEYS));
@@ -1178,6 +1291,7 @@ class AreaSummaryCardEditor extends HTMLElement {
     q(".sensors-pane").hidden = this._tab !== "sensors";
     q(".status-pane").hidden = this._tab !== "status";
     q(".heading-pane").hidden = this._tab !== "heading";
+    q(".occupancy-pane").hidden = this._tab !== "occupancy";
     for (const t of this.shadowRoot.querySelectorAll(".tab")) t.classList.toggle("active", t.dataset.tab === this._tab);
   }
 
@@ -1207,12 +1321,45 @@ class AreaSummaryCardEditor extends HTMLElement {
     this._sensorsForm.data = this._optionData(AS_SENSOR_KEYS);
     this._statusForm.data = this._optionData(AS_STATUS_KEYS);
     this._headForm.data = this._optionData(AS_HEAD_KEYS);
+    this._occForm.data = this._occupancyData();
     this._sensorList.area = this._config.area || "";
     this._statusList.area = this._config.area || "";
     this._sensorList.lines = this._sensors();
     this._statusList.lines = this._status();
     this._renderHeading();
     this._showTab();
+  }
+
+  /* occupancy: { entity, options } is shown to the form as flat occupancy_entity and glow_* fields. */
+  _occupancyData() {
+    const occ = asIsObject(this._config.occupancy) ? this._config.occupancy : {};
+    const opts = asIsObject(occ.options) ? occ.options : {};
+    const ent = Array.isArray(occ.entity) ? occ.entity : occ.entity ? [occ.entity] : [];
+    const data = { occupancy_entity: ent };
+    for (const k of Object.keys(AS_GLOW_DEFAULTS)) data[`glow_${k}`] = opts[k] !== undefined && opts[k] !== null ? opts[k] : AS_GLOW_DEFAULTS[k];
+    return data;
+  }
+
+  _occupancyChanged(ev) {
+    ev.stopPropagation();
+    const value = ev.detail && ev.detail.value;
+    if (!value) return;
+    const out = { ...this._config };
+    const ent = (Array.isArray(value.occupancy_entity) ? value.occupancy_entity : value.occupancy_entity ? [value.occupancy_entity] : []).filter(Boolean);
+    const options = {};
+    for (const k of Object.keys(AS_GLOW_DEFAULTS)) {
+      const v = value[`glow_${k}`];
+      if (v === undefined || v === null || v === "" || String(v) === String(AS_GLOW_DEFAULTS[k])) continue;
+      options[k] = v;
+    }
+    /* Options are kept while no sensor is chosen yet, so changing them first is not lost. */
+    if (!ent.length && !Object.keys(options).length) delete out.occupancy;
+    else {
+      out.occupancy = {};
+      if (ent.length) out.occupancy.entity = ent.length === 1 ? ent[0] : ent;
+      if (Object.keys(options).length) out.occupancy.options = options;
+    }
+    this._fire(out);
   }
 
   _status() {
