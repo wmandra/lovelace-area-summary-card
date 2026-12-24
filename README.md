@@ -81,6 +81,7 @@ below:
 | `align` | `left` | `left`, `center` or `right`. |
 | `vertical_align` | `top` | `top`, `center` or `bottom`. Where the content sits when the card is taller than it needs to be. The card is only taller when you give it rows in the layout options (`grid_options: rows: 4`); with `rows: auto` it fits its content and this makes no difference. |
 | `above_width` | full width | Width of the card above: a number (pixels) or any CSS length such as `300px` or `50%`. A narrower card follows `align`. |
+| `name_icon` | none | An icon shown before the headline, for example `mdi:weather-lightning`. `area` uses the area's own icon (hidden if the area has none). Size follows `name_size`; colour and size can be set with `--area-summary-card-name-icon-color` and `--area-summary-card-name-icon-size`. |
 | `name_size` | `60px` | Headline size. A number (pixels) or any CSS length. |
 | `below_size` | `18px` | Size of the lines below. |
 | `chip_size` | `14px` | Size of the chips. |

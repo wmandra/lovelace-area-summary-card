@@ -181,6 +181,11 @@ class AreaSummaryCard extends HTMLElement {
           letter-spacing: var(--area-summary-card-name-letter-spacing, normal);
           overflow-wrap: anywhere;
         }
+        .namerow { display: flex; align-items: center; gap: var(--area-summary-card-name-icon-gap, 0.2em); max-width: 100%; }
+        .root.center .namerow { justify-content: center; }
+        .root.right .namerow { justify-content: flex-end; }
+        .nameicon { --mdc-icon-size: var(--area-summary-card-name-icon-size, calc(var(--area-summary-card-name-size, 60px) * 0.8)); flex: 0 0 auto; display: inline-flex; color: var(--area-summary-card-name-icon-color, currentColor); }
+        .nameicon[hidden], .namerow[hidden] { display: none; }
         .name[hidden], .lines[hidden], .chips[hidden] { display: none; }
         .chips { display: flex; flex-wrap: wrap; gap: var(--area-summary-card-chip-gap, 6px 16px); }
         .root.center .chips { justify-content: center; }
@@ -214,7 +219,7 @@ class AreaSummaryCard extends HTMLElement {
       <div class="root ${c.align} v-${c.vertical_align}">
         <div class="above"></div>
         <div class="chips" hidden></div>
-        <div class="name" hidden></div>
+        <div class="namerow" hidden><ha-icon class="nameicon" hidden></ha-icon><div class="name" hidden></div></div>
         <div class="lines" hidden></div>
       </div>`;
     const rootEl = root.querySelector(".root");
@@ -231,6 +236,8 @@ class AreaSummaryCard extends HTMLElement {
     if (aw) root.querySelector(".above").style.width = aw;
 
     this._nameEl = root.querySelector(".name");
+    this._nameRowEl = root.querySelector(".namerow");
+    this._nameIconEl = root.querySelector(".nameicon");
     this._linesEl = root.querySelector(".lines");
     this._aboveEl = root.querySelector(".above");
     this._aboveCard = null;
@@ -420,6 +427,14 @@ class AreaSummaryCard extends HTMLElement {
     const head = this._headline();
     this._nameEl.textContent = head.text;
     this._nameEl.hidden = head.text === "";
+    let nameIcon = c.name_icon || "";
+    if (nameIcon === "area") {
+      const area = c.area && this._hass && this._hass.areas && this._hass.areas[c.area];
+      nameIcon = (area && area.icon) || "";
+    }
+    if (nameIcon) this._nameIconEl.setAttribute("icon", nameIcon);
+    this._nameIconEl.hidden = !nameIcon || head.text === "";
+    this._nameRowEl.hidden = head.text === "";
     this._nameEl.classList.toggle("error", head.error);
     this._lineEls.forEach((rec, i) => this._updateLine(rec, `line${i}`));
     this._chipEls.forEach((rec, i) => this._updateLine(rec, `chip${i}`));
@@ -453,6 +468,7 @@ const AS_LABELS = {
   align: "Alignment",
   vertical_align: "Vertical alignment",
   above_width: "Width of the card above",
+  name_icon: "Icon next to the name",
   name_size: "Name size",
   below_size: "Text size below",
   chip_size: "Chip size",
@@ -466,6 +482,7 @@ const AS_HELPERS = {
   align: "Where the text sits.",
   vertical_align: "Where the content sits when the card is taller than it needs to be (set the card's rows in the layout options).",
   above_width: "Leave empty for the full width. Any CSS length, or a number of pixels.",
+  name_icon: "An icon shown before the name. In YAML, area uses the area's own icon.",
   name_size: "Any CSS length, or a number of pixels.",
   below_size: "Any CSS length, or a number of pixels.",
   chip_size: "Size of the chips above the name.",
@@ -526,6 +543,7 @@ class AreaSummaryCardEditor extends HTMLElement {
         },
       },
       { name: "above_width", selector: { text: {} } },
+      { name: "name_icon", selector: { icon: {} } },
       { name: "name_size", selector: { text: {} } },
       { name: "below_size", selector: { text: {} } },
       { name: "chip_size", selector: { text: {} } },

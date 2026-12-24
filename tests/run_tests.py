@@ -129,6 +129,16 @@ def run():
         check("a template line trims its edges", js(f"{sr}.querySelector('.value').textContent") == "A\nB", js(f"{sr}.querySelector('.value').textContent"))
         check("new lines in a line stay as line breaks", js(f"getComputedStyle({sr}.querySelector('.value')).whiteSpace") == "pre-line")
 
+        # 6b. Name icon.
+        make({"name": "Alerts", "name_icon": "mdi:alert"})
+        check("name icon shows", js(f"{sr}.querySelector('.nameicon').getAttribute('icon')") == "mdi:alert" and js(f"{sr}.querySelector('.nameicon').hidden") is False)
+        make({"name": "Alerts"})
+        check("no name icon is hidden", js(f"{sr}.querySelector('.nameicon').hidden") is True)
+        make({"name": "", "name_icon": "mdi:alert"})
+        check("icon hides with an empty name", js(f"{sr}.querySelector('.namerow').hidden") is True)
+        make({"area": "great_room", "name_icon": "area"})
+        check("area icon is hidden when the area has none", js(f"{sr}.querySelector('.nameicon').hidden") is True)
+
         # 7. Lines follow state changes.
         make({"below": [{"entity": "sensor.humidity"}]})
         js("""(() => { window.states['sensor.humidity'] = { state: '61', attributes: { unit_of_measurement: '%' } };
@@ -227,7 +237,7 @@ def run():
         chips = js(f"[...{sr}.querySelectorAll('.chip')].map(c => [c.querySelector('.label').textContent, c.querySelector('.value').textContent, c.hidden, !!c.querySelector('.icon')])")
         check("chips show formatted values", chips[0] == ["", "61 %", False, True] and chips[3][1] == "61 %", chips)
         check("a chip can have a label and the entity's icon", chips[1] == ["Alarm", "disarmed", False, True], chips)
-        check("chips are shown in a row above the name", hidden(".chips") is False and js(f"{sr}.querySelector('.chips').nextElementSibling.className") == "name")
+        check("chips are shown in a row above the name", hidden(".chips") is False and js(f"{sr}.querySelector('.chips').nextElementSibling.className") == "namerow")
         check("a template chip subscribes", js("window.subs.length") == 1 and js("window.subs[0].msg.template") == "{{ 1 }} lx", js("window.subs.length"))
         js("window.push(0, '1 lx')")
         check("a template chip shows its result", js(f"{sr}.querySelectorAll('.chip')[2].querySelector('.value').textContent") == "1 lx")
@@ -282,7 +292,7 @@ def run():
         check("editor shows defaults for unset options", d["align"] == "left" and d["vertical_align"] == "top" and d["name_size"] == "60px" and d["below_size"] == "18px" and d["chip_size"] == "14px" and d["line_height"] == "1.1", d)
         check("editor shows the saved name", d["name"] == "Hi", d)
         names = js("window.ed._form.schema.map(s => s.name)")
-        check("editor offers the options", names == ["area", "name", "align", "vertical_align", "above_width", "name_size", "below_size", "chip_size", "line_height", "tap_action"], names)
+        check("editor offers the options", names == ["area", "name", "align", "vertical_align", "above_width", "name_icon", "name_size", "below_size", "chip_size", "line_height", "tap_action"], names)
         js("window.ed._form.dispatchEvent(new CustomEvent('value-changed', { detail: { value: { ...window.ed._form.data, align: 'center', name_size: '60px', name: 'Hello' } } }))")
         ev = js("window.events[window.events.length - 1]")
         check("editor saves only changed values and keeps above and below", ev.get("align") == "center" and ev.get("name") == "Hello" and "name_size" not in ev and ev["above"] == {"type": "weather-forecast"} and ev["below"] == [{"entity": "sensor.humidity"}], ev)
