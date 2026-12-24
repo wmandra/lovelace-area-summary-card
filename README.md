@@ -21,7 +21,7 @@ A room page:
 ```yaml
 type: custom:area-summary-card
 area: great_room
-below:
+status:
   - template: "Humidity is {{ 'good' if states('sensor.average_indoor_humidity')|float(0) < 60 else 'high' }} at {{ states('sensor.average_indoor_humidity') }}%"
 ```
 
@@ -54,7 +54,7 @@ name: |-
   {% elif now().hour < 18 %}Good afternoon 👋
   {% elif now().hour < 22 %}Good evening 👋
   {% else %}Good night 😴{% endif %}
-below:
+status:
   - entity: binary_sensor.problem_status
     attribute: status
     label: Status
@@ -76,8 +76,8 @@ below:
 | `name` | | The headline text. Wins over `area`. Plain text, or a template (anything with `{{`, `{%` or `{#` is rendered by Home Assistant and updates live). `""` shows no headline. With neither `area` nor `name` there is no headline. |
 | `heading_card` | | (Old name: `above`, still works.) Any card configuration, shown above the name. It gets the same `hass` as this card. Both `heading_card` and `sensors` can be configured; `show_sensors` picks which one is shown. |
 | `show_sensors` | `true` | `true` shows the sensors above the name, `false` shows the `heading_card` there instead (the sensors stay in the config, unused). Without `show_sensors`, the sensors show, except that a config with a card and no sensors (from before this option existed) shows its card. |
-| `sensors` | `[]` | (Old name: `chips`, still works.) A row of small readouts above the name. Same entries as the lines below (see below), shown in a row that wraps. A single mapping or a bare entity id also works. |
-| `below` | `[]` | A list of lines (see below). A single mapping or a bare entity id also works. |
+| `sensors` | `[]` | (Old name: `chips`, still works.) A row of small readouts above the name. Same entries as the status lines (see below), shown in a row that wraps. A single mapping or a bare entity id also works. |
+| `status` | `[]` | (Old name: `below`, still works.) A list of status lines under the name (see below). A single mapping or a bare entity id also works. |
 | `tap_action` | `none` | What tapping the headline does. Any Home Assistant action, for example `navigate`. |
 | `align` | `left` | `left`, `center` or `right`. |
 | `vertical_align` | `top` | `top`, `center`, `bottom` or `name`. Where the content sits when the card is taller than it needs to be. `name` keeps the name at the exact vertical middle of the card, with the chips or card above and the lines below growing outward, so the name is at the same height on every page whatever else the card shows. The card is only taller when you give it rows in the layout options (`grid_options: rows: 4`); with `rows: auto` it fits its content and this makes no difference. |
@@ -90,7 +90,7 @@ below:
 | `sensor_tap_action` | `none` | The tap action for every sensor that has no `tap_action` of its own. `more-info` opens that sensor's entity. |
 | `line_height` | `1.1` | Headline line height. |
 
-### Lines (`below`) and chips
+### Status lines (`status`) and sensors
 
 | Option | Description |
 | --- | --- |
@@ -109,7 +109,7 @@ A line's text keeps its line breaks, so one template can list several items, one
 An attribute that holds a list can become one row per item, without a template:
 
 ```yaml
-below:
+status:
   - entity: sensor.nws_alerts
     attribute: Alerts
     for_each: "{Event}: {Headline}"
@@ -149,4 +149,4 @@ MIT
 
 ## Editor
 
-The visual editor has two tabs. **Main** has the area, then collapsible Content (name, icon), Appearance (alignment, vertical alignment, name size, line height) and Interactions (tap action). **Sensors** lists each sensor as its own row: an entity picker, a drag handle to reorder, an X to remove and a pencil that opens that sensor's own editor with a back button (entity, icon or the entity's own icon, label, attribute, before and after the value, template, and a collapsible Interactions with the tap action; a code switch shows the sensor as YAML). Below the list are collapsible Appearance (sensor size) and Interactions (the tap action for all sensors). A collapsible Features group on Main holds `show_sensors`: the Sensors and Heading tabs are always there and both can be set up; the switch only decides which one is shown, and the other tab says it is not shown right now. The Heading tab is where the `heading_card` is chosen with the card picker and edited with the card's own visual editor (with a code switch and a delete button). The lines below and the other options are left to the code editor and are never touched by the visual one.
+The visual editor has four tabs: Main, Sensors, Heading and Status. **Main** has the area, then collapsible Content (name, icon), Appearance (alignment, vertical alignment, name size, line height) and Interactions (tap action). **Sensors** lists each sensor as its own row: an entity picker, a drag handle to reorder, an X to remove and a pencil that opens that sensor's own editor with a back button (entity, icon or the entity's own icon, label, attribute, before and after the value, template, and a collapsible Interactions with the tap action; a code switch shows the sensor as YAML). Below the list are collapsible Appearance (sensor size) and Interactions (the tap action for all sensors). A collapsible Features group on Main holds `show_sensors`: the Sensors and Heading tabs are always there and both can be set up; the switch only decides which one is shown, and the other tab says it is not shown right now. The Heading tab is where the `heading_card` is chosen with the card picker and edited with the card's own visual editor (with a code switch and a delete button). **Status** lists the status lines the same way, with the same per-row editor plus the repeat-for-each-item fields (`for_each` and `empty`). The other options (`above_width`, `below_size`, `below_max_height`) are left to the code editor and are never touched by the visual one.
