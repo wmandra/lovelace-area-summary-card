@@ -172,6 +172,47 @@ def run():
         check("default alignment is left", js(f"getComputedStyle({sr}.querySelector('.root')).alignItems") in ("flex-start", "flow-start"))
         check("the background is transparent", js(f"getComputedStyle(document.querySelector('area-summary-card')).backgroundColor") in ("rgba(0, 0, 0, 0)", "transparent"))
 
+        # 10b. Vertical alignment (the card fills a taller container).
+        js("document.getElementById('host').style.height = '300px'")
+
+        def rel(sel):
+            return js(f"""(() => {{ const h = document.getElementById('host').getBoundingClientRect(); const r = {sr}.querySelector('{sel}').getBoundingClientRect(); return [r.top - h.top, h.bottom - r.bottom]; }})()""")
+
+        make({"name": "Hi"})
+        top, bottom = rel(".name")
+        check("default vertical alignment is top", top < 5 and bottom > 150, (top, bottom))
+        make({"name": "Hi", "vertical_align": "bottom"})
+        top, bottom = rel(".name")
+        check("vertical_align bottom puts the content at the bottom", bottom < 5 and top > 150, (top, bottom))
+        make({"name": "Hi", "vertical_align": "center"})
+        top, bottom = rel(".name")
+        check("vertical_align center centers the content", abs(top - bottom) < 3 and top > 50, (top, bottom))
+        js("document.getElementById('host').style.height = ''")
+        make({"name": "Hi", "vertical_align": "bottom"})
+        check("without extra height the card is as tall as its content", js(f"document.querySelector('area-summary-card').getBoundingClientRect().height") < 120, js(f"document.querySelector('area-summary-card').getBoundingClientRect().height"))
+
+        # 10c. Width of the card above.
+        wcfg = {"above": {"type": "custom:stub-weather"}, "name": "Hi"}
+        make(wcfg)
+        check("the card above takes the full width by default", js(f"{sr}.querySelector('.above').getBoundingClientRect().width") > 500)
+        make({**wcfg, "above_width": 300})
+        check("above_width limits the card above", js(f"{sr}.querySelector('.above').getBoundingClientRect().width") == 300)
+        make({**wcfg, "above_width": "50%"})
+        check("above_width takes any CSS length", abs(js(f"{sr}.querySelector('.above').getBoundingClientRect().width") - 284) < 20)
+        make({**wcfg, "above_width": 300, "align": "right"})
+        right = js(f"(() => {{ const a = {sr}.querySelector('.above').getBoundingClientRect(); const r = {sr}.querySelector('.root').getBoundingClientRect(); return r.right - 16 - a.right; }})()")
+        check("a narrow card above follows the alignment", abs(right) < 2, right)
+
+        # 10d. Icons on the lines.
+        make({"below": [{"entity": "sensor.humidity", "icon": "mdi:water-percent"}, {"entity": "sensor.humidity", "icon": "auto"}, {"entity": "sensor.nope", "icon": "auto"}, {"entity": "sensor.alarm"}]})
+        icons = js(f"[...{sr}.querySelectorAll('.line')].map(l => { '{' } const i = l.querySelector('.icon'); return i ? [i.tagName.toLowerCase(), i.getAttribute('icon'), i.hidden] : null; {'}'})")
+        check("a line shows its icon", icons[0] == ["ha-icon", "mdi:water-percent", False], icons)
+        check("icon auto uses the state icon", icons[1][0] == "ha-state-icon" and icons[1][2] is False, icons)
+        check("icon auto hides when the entity is missing", icons[2][2] is True, icons)
+        check("a line without icon has none", icons[3] is None, icons)
+        st = js(f"{sr}.querySelectorAll('.icon')[1].stateObj.state")
+        check("the state icon gets the state object", st == "61", st)
+
         # 11. Config checks.
         def rejects(config):
             return js("""(c) => { try { document.createElement('area-summary-card').setConfig(c); return false; } catch (e) { return true; } }""", config)
@@ -181,6 +222,8 @@ def run():
         check("a line needs an entity or a template", rejects({"below": [{"label": "x"}]}))
         check("a line must be a string or mapping", rejects({"below": [3]}))
         check("align is checked", rejects({"align": "middle"}))
+        check("vertical_align is checked", rejects({"vertical_align": "middle"}))
+        check("above_width must be a length", rejects({"above_width": {}}))
         check("a single mapping for below is accepted", not rejects({"below": {"entity": "sensor.humidity"}}))
         check("a minimal config is accepted", not rejects({}))
         check("not a mapping is rejected", js("""() => { try { document.createElement('area-summary-card').setConfig(null); return false; } catch (e) { return true; } }"""))
@@ -200,10 +243,10 @@ def run():
           document.body.appendChild(ed);
         }""")
         d = js("window.ed._form.data")
-        check("editor shows defaults for unset options", d["align"] == "left" and d["name_size"] == "60px" and d["below_size"] == "18px" and d["line_height"] == "1.1", d)
+        check("editor shows defaults for unset options", d["align"] == "left" and d["vertical_align"] == "top" and d["name_size"] == "60px" and d["below_size"] == "18px" and d["line_height"] == "1.1", d)
         check("editor shows the saved name", d["name"] == "Hi", d)
         names = js("window.ed._form.schema.map(s => s.name)")
-        check("editor offers the options", names == ["area", "name", "align", "name_size", "below_size", "line_height", "tap_action"], names)
+        check("editor offers the options", names == ["area", "name", "align", "vertical_align", "above_width", "name_size", "below_size", "line_height", "tap_action"], names)
         js("window.ed._form.dispatchEvent(new CustomEvent('value-changed', { detail: { value: { ...window.ed._form.data, align: 'center', name_size: '60px', name: 'Hello' } } }))")
         ev = js("window.events[window.events.length - 1]")
         check("editor saves only changed values and keeps above and below", ev.get("align") == "center" and ev.get("name") == "Hello" and "name_size" not in ev and ev["above"] == {"type": "weather-forecast"} and ev["below"] == [{"entity": "sensor.humidity"}], ev)

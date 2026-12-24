@@ -10,6 +10,7 @@
   customElements.define("ha-form", class extends HTMLElement {});
   customElements.define("ha-icon", class extends HTMLElement {});
   customElements.define("ha-yaml-editor", class extends HTMLElement {});
+  customElements.define("ha-state-icon", class extends HTMLElement {});
   customElements.define("stub-card", class extends HTMLElement {
     setConfig(c) { this.config = c; this.textContent = "stub:" + c.type; }
     set hass(h) { this._h = h; window.stubHass = (window.stubHass || 0) + 1; }

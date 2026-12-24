@@ -14,12 +14,14 @@ const AS_VERSION = "0.1.0";
 
 const AS_DEFAULTS = {
   align: "left",
+  vertical_align: "top",
   name_size: "60px",
   below_size: "18px",
   line_height: "1.1",
 };
 
 const AS_ALIGN = ["left", "center", "right"];
+const AS_VALIGN = ["top", "center", "bottom"];
 
 /* ---------- helpers ---------- */
 
@@ -38,7 +40,8 @@ function asActive(action) {
 function asLength(value) {
   if (value === undefined || value === null || value === "") return null;
   if (typeof value === "number") return `${value}px`;
-  const s = String(value).trim();
+  if (typeof value !== "string") return null;
+  const s = value.trim();
   if (/^\d+(\.\d+)?$/.test(s)) return `${s}px`;
   return s || null;
 }
@@ -66,6 +69,12 @@ function asNormalize(config) {
   });
   if (!AS_ALIGN.includes(out.align)) {
     throw new Error(`'align' must be one of: ${AS_ALIGN.join(", ")}`);
+  }
+  if (!AS_VALIGN.includes(out.vertical_align)) {
+    throw new Error(`'vertical_align' must be one of: ${AS_VALIGN.join(", ")}`);
+  }
+  if (out.above_width !== undefined && out.above_width !== null && asLength(out.above_width) === null) {
+    throw new Error("'above_width' must be a number of pixels or a CSS length");
   }
   if (out.name !== undefined && out.name !== null && typeof out.name !== "string") {
     out.name = String(out.name);
@@ -136,10 +145,12 @@ class AreaSummaryCard extends HTMLElement {
     const root = this.shadowRoot;
     root.innerHTML = `
       <style>
-        :host { display: block; }
+        :host { display: block; height: 100%; }
         .root {
           display: flex;
           flex-direction: column;
+          justify-content: flex-start;
+          height: 100%;
           align-items: flex-start;
           gap: var(--area-summary-card-gap, 8px);
           padding: var(--area-summary-card-padding, 0 16px);
@@ -149,7 +160,9 @@ class AreaSummaryCard extends HTMLElement {
         }
         .root.center { align-items: center; text-align: center; }
         .root.right { align-items: flex-end; text-align: right; }
-        .above { width: 100%; }
+        .root.v-center { justify-content: center; }
+        .root.v-bottom { justify-content: flex-end; }
+        .above { width: 100%; max-width: 100%; }
         .above:empty { display: none; }
         .name {
           font-size: var(--area-summary-card-name-size, 60px);
@@ -167,11 +180,15 @@ class AreaSummaryCard extends HTMLElement {
         }
         .line[hidden] { display: none; }
         .label { opacity: var(--area-summary-card-label-opacity, 0.7); margin-right: 0.75em; }
+        .line { display: flex; align-items: center; gap: 0.5em; }
+        .line .text { min-width: 0; }
+        .icon { --mdc-icon-size: 1.3em; flex: 0 0 auto; display: inline-flex; color: var(--area-summary-card-icon-color, currentColor); }
+        .icon[hidden] { display: none; }
         .tappable { cursor: pointer; -webkit-tap-highlight-color: transparent; }
         .tappable:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
         .error { opacity: 0.6; font-style: italic; }
       </style>
-      <div class="root ${c.align}">
+      <div class="root ${c.align} v-${c.vertical_align}">
         <div class="above"></div>
         <div class="name" hidden></div>
         <div class="lines" hidden></div>
@@ -184,6 +201,9 @@ class AreaSummaryCard extends HTMLElement {
     if (below && c.below_size !== AS_DEFAULTS.below_size) rootEl.style.setProperty("--area-summary-card-below-size", below);
     if (lh && c.line_height !== AS_DEFAULTS.line_height) rootEl.style.setProperty("--area-summary-card-line-height", lh);
 
+    const aw = asLength(c.above_width);
+    if (aw) root.querySelector(".above").style.width = aw;
+
     this._nameEl = root.querySelector(".name");
     this._linesEl = root.querySelector(".lines");
     this._aboveEl = root.querySelector(".above");
@@ -194,15 +214,25 @@ class AreaSummaryCard extends HTMLElement {
     this._lineEls = c.below.map((def) => {
       const el = document.createElement("div");
       el.className = "line";
+      let icon = null;
+      if (def.icon) {
+        icon = document.createElement(def.icon === "auto" ? "ha-state-icon" : "ha-icon");
+        icon.className = "icon";
+        if (def.icon !== "auto") icon.setAttribute("icon", def.icon);
+        el.appendChild(icon);
+      }
+      const text = document.createElement("span");
+      text.className = "text";
       const label = document.createElement("span");
       label.className = "label";
       label.hidden = true;
       const value = document.createElement("span");
       value.className = "value";
-      el.append(label, value);
+      text.append(label, value);
+      el.appendChild(text);
       this._linesEl.appendChild(el);
       this._makeTappable(el, def.tap_action, { entity: def.entity, tap_action: def.tap_action });
-      return { el, label, value, def };
+      return { el, label, value, def, icon };
     });
     this._linesEl.hidden = this._lineEls.length === 0;
 
@@ -357,8 +387,14 @@ class AreaSummaryCard extends HTMLElement {
     this._nameEl.textContent = head.text;
     this._nameEl.hidden = head.text === "";
     this._nameEl.classList.toggle("error", head.error);
-    this._lineEls.forEach(({ el, label, value, def }, i) => {
+    this._lineEls.forEach(({ el, label, value, def, icon }, i) => {
       const v = this._lineValue(def, i);
+      if (icon && def.icon === "auto") {
+        const stateObj = this._hass && this._hass.states && this._hass.states[def.entity];
+        icon.hass = this._hass;
+        icon.stateObj = stateObj;
+        icon.hidden = !stateObj;
+      }
       const text = v.text === "" ? "" : `${def.prefix || ""}${v.text}${def.suffix || ""}`;
       value.textContent = text;
       value.classList.toggle("error", v.error);
@@ -377,6 +413,8 @@ const AS_LABELS = {
   area: "Area",
   name: "Name",
   align: "Alignment",
+  vertical_align: "Vertical alignment",
+  above_width: "Width of the card above",
   name_size: "Name size",
   below_size: "Text size below",
   line_height: "Name line height",
@@ -387,6 +425,8 @@ const AS_HELPERS = {
   area: "Shows the area's name. Leave empty if you give a name.",
   name: "Your own text. A template works, for example a greeting that follows the time of day.",
   align: "Where the text sits.",
+  vertical_align: "Where the content sits when the card is taller than it needs to be (set the card's rows in the layout options).",
+  above_width: "Leave empty for the full width. Any CSS length, or a number of pixels.",
   name_size: "Any CSS length, or a number of pixels.",
   below_size: "Any CSS length, or a number of pixels.",
   line_height: "A number such as 1.1.",
@@ -432,6 +472,20 @@ class AreaSummaryCardEditor extends HTMLElement {
           },
         },
       },
+      {
+        name: "vertical_align",
+        selector: {
+          select: {
+            mode: "dropdown",
+            options: [
+              { value: "top", label: "Top" },
+              { value: "center", label: "Center" },
+              { value: "bottom", label: "Bottom" },
+            ],
+          },
+        },
+      },
+      { name: "above_width", selector: { text: {} } },
       { name: "name_size", selector: { text: {} } },
       { name: "below_size", selector: { text: {} } },
       { name: "line_height", selector: { text: {} } },
@@ -459,7 +513,7 @@ class AreaSummaryCardEditor extends HTMLElement {
       </div>
       <div class="section">
         <div class="title">Lines below the name</div>
-        <div class="help">YAML list. Each line: <code>entity</code>, optional <code>attribute</code>, <code>label</code>, <code>prefix</code>, <code>suffix</code>, <code>template</code>, <code>tap_action</code> (see the README).</div>
+        <div class="help">YAML list. Each line: <code>entity</code>, optional <code>attribute</code>, <code>label</code>, <code>prefix</code>, <code>suffix</code>, <code>template</code>, <code>icon</code>, <code>tap_action</code> (see the README).</div>
         <div id="below"></div>
         <div class="error" id="below-error"></div>
       </div>`;
@@ -514,7 +568,7 @@ class AreaSummaryCardEditor extends HTMLElement {
       const v = this._config[key];
       data[key] = v === undefined || v === null ? AS_DEFAULTS[key] : v;
     }
-    for (const key of ["area", "name", "tap_action"]) {
+    for (const key of ["area", "name", "tap_action", "above_width"]) {
       if (this._config[key] !== undefined) data[key] = this._config[key];
     }
     this._form.data = data;
@@ -527,9 +581,10 @@ class AreaSummaryCardEditor extends HTMLElement {
     ev.stopPropagation();
     const value = ev.detail && ev.detail.value;
     if (!value) return;
+    const keys = [...Object.keys(AS_DEFAULTS), "area", "name", "tap_action", "above_width"];
     const out = { ...this._config };
-    for (const key of [...Object.keys(AS_DEFAULTS), "area", "name", "tap_action"]) delete out[key];
-    for (const key of [...Object.keys(AS_DEFAULTS), "area", "name", "tap_action"]) {
+    for (const key of keys) delete out[key];
+    for (const key of keys) {
       const v = value[key];
       if (v === undefined || v === null || v === "") continue;
       if (AS_DEFAULTS[key] !== undefined && String(v) === String(AS_DEFAULTS[key])) continue;

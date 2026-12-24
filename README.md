@@ -62,6 +62,8 @@ below:
 | `below` | `[]` | A list of lines (see below). A single mapping or a bare entity id also works. |
 | `tap_action` | `none` | What tapping the headline does. Any Home Assistant action, for example `navigate`. |
 | `align` | `left` | `left`, `center` or `right`. |
+| `vertical_align` | `top` | `top`, `center` or `bottom`. Where the content sits when the card is taller than it needs to be. The card is only taller when you give it rows in the layout options (`grid_options: rows: 4`); with `rows: auto` it fits its content and this makes no difference. |
+| `above_width` | full width | Width of the card above: a number (pixels) or any CSS length such as `300px` or `50%`. A narrower card follows `align`. |
 | `name_size` | `60px` | Headline size. A number (pixels) or any CSS length. |
 | `below_size` | `18px` | Size of the lines below. |
 | `line_height` | `1.1` | Headline line height. |
@@ -75,6 +77,7 @@ below:
 | `label` | Dimmed text before the value, for example `Status`. |
 | `prefix`, `suffix` | Text around the value. |
 | `template` | A template for the whole line. Used instead of `entity`. |
+| `icon` | An icon shown before the line, for example `mdi:water-percent`. `auto` uses the entity's own icon (it follows the state). The size follows the text size; the color is `--area-summary-card-icon-color` or the text color. |
 | `tap_action` | Any Home Assistant action. Without one the line is not tappable. |
 
 A line needs an `entity` or a `template`. A missing entity shows `entity_id not found`. A template that fails shows `Template error`.
@@ -85,7 +88,7 @@ Templates run in Home Assistant, so they update on their own when the entities t
 
 ## Styling
 
-CSS variables (card-mod or a theme): `--area-summary-card-text-color`, `--area-summary-card-font-family`, `--area-summary-card-padding` (default `0 16px`), `--area-summary-card-gap`, `--area-summary-card-name-size`, `--area-summary-card-name-weight`, `--area-summary-card-name-letter-spacing`, `--area-summary-card-line-height`, `--area-summary-card-below-size`, `--area-summary-card-below-weight`, `--area-summary-card-line-gap`, `--area-summary-card-label-opacity`.
+CSS variables (card-mod or a theme): `--area-summary-card-text-color`, `--area-summary-card-font-family`, `--area-summary-card-padding` (default `0 16px`), `--area-summary-card-gap`, `--area-summary-card-name-size`, `--area-summary-card-name-weight`, `--area-summary-card-name-letter-spacing`, `--area-summary-card-line-height`, `--area-summary-card-below-size`, `--area-summary-card-below-weight`, `--area-summary-card-line-gap`, `--area-summary-card-label-opacity`, `--area-summary-card-icon-color`.
 
 The `name_size`, `below_size` and `line_height` options set the matching variables on the card, so they win over a theme value.
 
