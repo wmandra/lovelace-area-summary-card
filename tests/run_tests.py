@@ -124,6 +124,10 @@ def run():
         lines = js(f"[...{sr}.querySelectorAll('.line')].map(l => l.querySelector('.value').textContent)")
         check("a template line shows its result", lines[2] == "Humidity is good at 50%", lines)
         check("each template line subscribes separately", js("window.subs.length") == 1, js("window.subs.length"))
+        make({"below": [{"template": "{{ x }}"}]})
+        js("window.push(0, '\\n A\\nB \\n')")
+        check("a template line trims its edges", js(f"{sr}.querySelector('.value').textContent") == "A\nB", js(f"{sr}.querySelector('.value').textContent"))
+        check("new lines in a line stay as line breaks", js(f"getComputedStyle({sr}.querySelector('.value')).whiteSpace") == "pre-line")
 
         # 7. Lines follow state changes.
         make({"below": [{"entity": "sensor.humidity"}]})

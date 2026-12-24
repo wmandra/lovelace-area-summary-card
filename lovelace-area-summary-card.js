@@ -204,6 +204,7 @@ class AreaSummaryCard extends HTMLElement {
         .label { opacity: var(--area-summary-card-label-opacity, 0.7); margin-right: 0.75em; }
         .line { display: flex; align-items: center; gap: 0.5em; }
         .line .text { min-width: 0; }
+        .line .value { white-space: pre-line; }
         .icon { --mdc-icon-size: 1.3em; flex: 0 0 auto; display: inline-flex; color: var(--area-summary-card-icon-color, currentColor); }
         .icon[hidden] { display: none; }
         .tappable { cursor: pointer; -webkit-tap-highlight-color: transparent; }
@@ -432,7 +433,8 @@ class AreaSummaryCard extends HTMLElement {
       icon.stateObj = stateObj;
       icon.hidden = !stateObj;
     }
-    const text = v.text === "" ? "" : `${def.prefix || ""}${v.text}${def.suffix || ""}`;
+    const body = String(v.text).trim();
+    const text = body === "" ? "" : `${def.prefix || ""}${body}${def.suffix || ""}`;
     value.textContent = text;
     value.classList.toggle("error", v.error);
     label.textContent = def.label || "";

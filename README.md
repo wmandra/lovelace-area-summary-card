@@ -98,6 +98,8 @@ below:
 | `icon` | An icon shown before the line, for example `mdi:water-percent`. `auto` uses the entity's own icon (it follows the state). The size follows the text size; the color is `--area-summary-card-icon-color` or the text color. |
 | `tap_action` | Any Home Assistant action. Without one the line is not tappable. |
 
+A line's text keeps its line breaks, so one template can list several items, one per line (`{% for a in items %}{{ a }}\n{% endfor %}`). Leading and trailing blank space is trimmed.
+
 Chips and lines take the same options. An entry needs an `entity` or a `template`. A missing entity shows `entity_id not found`. A template that fails shows `Template error`.
 
 ### Templates
