@@ -213,9 +213,9 @@ class AreaSummaryCard extends HTMLElement {
     this._unwatchClip();
   }
 
-  /* The glow is clipped at the card's top and bottom edge, so a large glow can never make the page scroll.
-     Where the browser supports overflow-clip-margin, the clip at the bottom is moved down to the bottom of
-     the window instead, so the glow can still fade out over what is below the card. */
+  /* The glow is clipped vertically so a large glow can never make the page scroll, but not at the card's
+     own edges: the card's clipping box is padded at the bottom down to the bottom of the window (and a little
+     at the top), and a negative margin of the same size keeps the layout unchanged. Sideways it fades out. */
   _watchClip() {
     if (this._clipWatching) return;
     this._clipWatching = true;
@@ -249,9 +249,14 @@ class AreaSummaryCard extends HTMLElement {
 
   _setClipMargin() {
     if (!this.isConnected || !this.classList.contains("has-glow")) return;
-    const room = Math.max(0, window.innerHeight - this.getBoundingClientRect().bottom);
-    this.style.setProperty("overflow-clip-margin", `${Math.round(room)}px`);
+    const root = this.shadowRoot.querySelector(".root");
+    if (!root) return;
+    const room = Math.max(0, Math.round(window.innerHeight - root.getBoundingClientRect().bottom));
+    const glowSize = this._glowEl ? parseFloat(getComputedStyle(this._glowEl).width) || 0 : 0;
+    this.style.setProperty("--as-clip-room", `${room}px`);
+    this.style.setProperty("--as-clip-top", `${Math.round(glowSize)}px`);
   }
+
 
   /* ----- build ----- */
 
@@ -261,7 +266,18 @@ class AreaSummaryCard extends HTMLElement {
     root.innerHTML = `
       <style>
         :host { display: block; height: 100%; }
-        :host(.has-glow) { overflow-x: visible; overflow-y: clip; }
+        :host(.has-glow) {
+          overflow-x: visible;
+          overflow-y: clip;
+          box-sizing: border-box;
+          pointer-events: none;
+          padding-top: var(--as-clip-top, 0px);
+          padding-bottom: var(--as-clip-room, 0px);
+          margin-top: calc(-1 * var(--as-clip-top, 0px));
+          margin-bottom: calc(-1 * var(--as-clip-room, 0px));
+          height: calc(100% + var(--as-clip-top, 0px) + var(--as-clip-room, 0px));
+        }
+        :host(.has-glow) .root { pointer-events: auto; }
         .root {
           display: flex;
           flex-direction: column;

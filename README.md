@@ -93,7 +93,7 @@ status:
 
 ### Occupancy glow (`occupancy`)
 
-A soft glow pulses behind the name while the room is occupied. The glow fades out sideways, but is clipped at the top and bottom of the card so a large glow never makes the page scroll. In browsers that support `overflow-clip-margin` the bottom clip is the bottom of the window instead, so the glow can still fade out over what is below the card.
+A soft glow pulses behind the name while the room is occupied. The glow fades out sideways and is clipped vertically at the bottom of the window (and a little above the card), so a large glow never makes the page scroll and is not cut off at the card's own edges.
 
 ```yaml
 occupancy:

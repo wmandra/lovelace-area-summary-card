@@ -577,6 +577,26 @@ def run():
         js("document.querySelector('area-summary-card').hass = makeHass()")
         page.wait_for_timeout(200)
         check("a huge glow does not make the page taller", page_height() <= base, (page_height(), base))
+        r = js(
+            """() => {
+              const card = document.querySelector('area-summary-card');
+              const cs = getComputedStyle(card);
+              const root = card.shadowRoot.querySelector('.root').getBoundingClientRect();
+              const hostRect = card.getBoundingClientRect();
+              const x = root.left + 10;
+              const below = document.elementFromPoint(x, Math.min(window.innerHeight - 2, root.bottom + 20));
+              return {
+                padBottom: parseFloat(cs.paddingBottom),
+                expected: Math.round(window.innerHeight - root.bottom),
+                hostBottom: Math.round(hostRect.bottom),
+                inner: window.innerHeight,
+                rootH: Math.round(root.height),
+                below: below ? below.localName : null,
+              };
+            }"""
+        )
+        check("the clip reaches the bottom of the window, not just the card's edge", abs(r["padBottom"] - max(0, r["expected"])) <= 1 and abs(r["hostBottom"] - r["inner"]) <= 1, r)
+        check("the padded clip area does not block taps on what is below the card", r["below"] != "area-summary-card", r)
         check("the glow stops when every sensor is off", glow("!g.classList.contains('on')"))
         make({"name": "Kitchen"})
         check("no occupancy means no glow element", js(f"{sr}.querySelector('.glow').hidden") is True)
