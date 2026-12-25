@@ -227,7 +227,9 @@ class AreaSummaryCard extends HTMLElement {
   }
 
   _syncPointer() {
-    const parent = this.assignedSlot || this.parentNode || (this.getRootNode() && this.getRootNode().host);
+    // The card usually sits straight in a shadow root (hui-card's): then its parent is that root's host.
+    let parent = this.assignedSlot || this.parentNode;
+    if (parent && parent.nodeType === 11) parent = parent.host;
     if (!parent || parent.nodeType !== 1) return;
     this.classList.toggle("as-ptr-off", getComputedStyle(parent).pointerEvents === "none");
   }

@@ -622,6 +622,28 @@ def run():
         check("normally the card takes taps", r["normal"] == "area-summary-card", r)
         check("when what it sits in has pointer events off, the card lets the click through", r["editing"] != "area-summary-card", r)
         check("and takes taps again afterwards", r["back"] == "area-summary-card", r)
+        # The same when the card sits straight in a shadow root, as it does inside hui-card.
+        r = js(
+            """async () => {
+              const card = document.querySelector('area-summary-card');
+              const wrap = document.createElement('div');
+              card.parentNode.insertBefore(wrap, card);
+              const sr = wrap.attachShadow({ mode: 'open' });
+              sr.appendChild(card);
+              const probe = () => { const b = card.shadowRoot.querySelector('.root').getBoundingClientRect(); const e = sr.elementFromPoint(b.left + 20, b.top + 20); return e ? e.localName : null; };
+              const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+              await wait(700);
+              const normal = probe();
+              wrap.style.pointerEvents = 'none';
+              await wait(700);
+              const editing = probe();
+              wrap.parentNode.insertBefore(card, wrap);
+              wrap.remove();
+              return { normal, editing: editing };
+            }"""
+        )
+        check("in a shadow root: normally the card takes taps", r["normal"] == "area-summary-card", r)
+        check("in a shadow root: with pointer events off above it, the click goes through", r["editing"] != "area-summary-card", r)
         # The clip must not depend on how far the page is scrolled (Safari scrolled without end otherwise).
         make({"name": "Kitchen", "occupancy": {"entity": "binary_sensor.k_occ", "options": {"size": 3000}}})
         js("document.querySelector('area-summary-card').hass = makeHass()")
