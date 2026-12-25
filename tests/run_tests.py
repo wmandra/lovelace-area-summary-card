@@ -408,11 +408,11 @@ def run():
         # add
         js(f"{sl}.querySelector('.add ha-entity-picker').dispatchEvent(new CustomEvent('value-changed', {{ detail: {{ value: 'sensor.new' }} }}))")
         ev = js("window.events[window.events.length - 1]")
-        check("the bottom picker adds a sensor", ev["sensors"][-1] == {"entity": "sensor.new"} and len(ev["sensors"]) == 3, ev)
+        check("the bottom picker adds a sensor with the entity icon on", ev["sensors"][-1] == {"entity": "sensor.new", "icon": "auto"} and len(ev["sensors"]) == 3, ev)
         # move
         js(f"{sl}.querySelector('ha-sortable').dispatchEvent(new CustomEvent('item-moved', {{ detail: {{ oldIndex: 2, newIndex: 0 }} }}))")
         ev = js("window.events[window.events.length - 1]")
-        check("dragging reorders the sensors", ev["sensors"][0] == {"entity": "sensor.new"} and ev["sensors"][1] == "sensor.other", ev)
+        check("dragging reorders the sensors", ev["sensors"][0] == {"entity": "sensor.new", "icon": "auto"} and ev["sensors"][1] == "sensor.other", ev)
         # remove
         js(f"{sl}.querySelectorAll('.list .remove')[0].click()")
         ev = js("window.events[window.events.length - 1]")

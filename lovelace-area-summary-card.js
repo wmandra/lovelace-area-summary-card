@@ -1119,7 +1119,8 @@ class AreaSummaryLineList extends HTMLElement {
     ev.stopPropagation();
     const value = ev.detail && ev.detail.value;
     if (!value) return;
-    this._emit(this._lines.concat([this._kind === "occupancy" ? value : { entity: value }]));
+    // A line added in the editor shows the entity's own icon (it can be turned off per line).
+    this._emit(this._lines.concat([this._kind === "occupancy" ? value : { entity: value, icon: "auto" }]));
     this._renderList();
   }
 

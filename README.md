@@ -127,7 +127,7 @@ The glow follows `align`. With reduced motion turned on in the device it stays o
 | `label` | Dimmed text before the value, for example `Status`. `auto` uses the entity's name (its friendly name), so it follows renames. |
 | `prefix`, `suffix` | Text around the value. |
 | `template` | A template for the whole line. Used instead of `entity`. |
-| `icon` | An icon shown before the line, for example `mdi:water-percent`. `auto` uses the entity's own icon (it follows the state). The size follows the text size; the color is `--area-summary-card-icon-color` or the text color. |
+| `icon` | An icon shown before the line, for example `mdi:water-percent`. `auto` uses the entity's own icon (it follows the state). A line added in the visual editor starts with `auto`. The size follows the text size; the color is `--area-summary-card-icon-color` or the text color. |
 | `tap_action` | Any Home Assistant action. Without one the line is not tappable. |
 
 A line's text keeps its line breaks, so one template can list several items, one per line (`{% for a in items %}{{ a }}\n{% endfor %}`). Leading and trailing blank space is trimmed.
