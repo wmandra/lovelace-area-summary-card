@@ -597,6 +597,31 @@ def run():
         )
         check("the clip reaches the bottom of the window, not just the card's edge", abs(r["padBottom"] - max(0, r["expected"])) <= 1 and abs(r["hostBottom"] - r["inner"]) <= 1, r)
         check("the padded clip area does not block taps on what is below the card", r["below"] != "area-summary-card", r)
+        # The dashboard editor turns pointer events off above a card so a click selects it: the card must follow.
+        r = js(
+            """async () => {
+              const card = document.querySelector('area-summary-card');
+              const holder = document.createElement('div');
+              card.parentNode.insertBefore(holder, card);
+              holder.appendChild(card);
+              const probe = () => { const b = card.shadowRoot.querySelector('.root').getBoundingClientRect(); const e = document.elementFromPoint(b.left + 20, b.top + 20); return e ? e.localName : null; };
+              const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+              await wait(700);
+              const normal = probe();
+              holder.style.pointerEvents = 'none';
+              await wait(700);
+              const editing = probe();
+              holder.style.pointerEvents = '';
+              await wait(700);
+              const back = probe();
+              holder.parentNode.insertBefore(card, holder);
+              holder.remove();
+              return { normal, editing, back };
+            }"""
+        )
+        check("normally the card takes taps", r["normal"] == "area-summary-card", r)
+        check("when what it sits in has pointer events off, the card lets the click through", r["editing"] != "area-summary-card", r)
+        check("and takes taps again afterwards", r["back"] == "area-summary-card", r)
         # The clip must not depend on how far the page is scrolled (Safari scrolled without end otherwise).
         make({"name": "Kitchen", "occupancy": {"entity": "binary_sensor.k_occ", "options": {"size": 3000}}})
         js("document.querySelector('area-summary-card').hass = makeHass()")

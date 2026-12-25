@@ -193,6 +193,7 @@ class AreaSummaryCard extends HTMLElement {
     if (this._aboveCard) this._aboveCard.hass = hass;
     this._ensureSubs();
     this._update();
+    this._syncPointer();
   }
 
   getCardSize() {
@@ -206,11 +207,29 @@ class AreaSummaryCard extends HTMLElement {
   connectedCallback() {
     this._ensureSubs();
     this._watchClip();
+    this._watchPointer();
   }
 
   disconnectedCallback() {
     this._unsubscribeAll();
     this._unwatchClip();
+    clearInterval(this._peTimer);
+    this._peTimer = null;
+  }
+
+  /* The card's glow room switches pointer events off on the card and back on for its content. When
+     whatever the card sits in has pointer events off (the dashboard editor does that so a click selects
+     the card), the content must stay off too, or it takes the click that selects the card. */
+  _watchPointer() {
+    if (this._peTimer) return;
+    this._syncPointer();
+    this._peTimer = setInterval(() => this._syncPointer(), 500);
+  }
+
+  _syncPointer() {
+    const parent = this.assignedSlot || this.parentNode || (this.getRootNode() && this.getRootNode().host);
+    if (!parent || parent.nodeType !== 1) return;
+    this.classList.toggle("as-ptr-off", getComputedStyle(parent).pointerEvents === "none");
   }
 
   /* The glow is clipped vertically so a large glow can never make the page scroll, but not at the card's
@@ -300,6 +319,7 @@ class AreaSummaryCard extends HTMLElement {
           height: calc(100% + var(--as-clip-top, 0px) + var(--as-clip-room, 0px));
         }
         :host(.has-glow) .root { pointer-events: auto; }
+        :host(.has-glow.as-ptr-off) .root { pointer-events: none; }
         .root {
           display: flex;
           flex-direction: column;
