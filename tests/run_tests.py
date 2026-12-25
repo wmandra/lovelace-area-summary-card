@@ -597,6 +597,27 @@ def run():
         )
         check("the clip reaches the bottom of the window, not just the card's edge", abs(r["padBottom"] - max(0, r["expected"])) <= 1 and abs(r["hostBottom"] - r["inner"]) <= 1, r)
         check("the padded clip area does not block taps on what is below the card", r["below"] != "area-summary-card", r)
+        # A plain block parent (the dashboard editor's wrapper) must not be pushed around by the card's negative margins.
+        r = js(
+            """async () => {
+              const card = document.querySelector('area-summary-card');
+              const before = document.createElement('div');
+              before.style.cssText = 'height: 20px';
+              const wrap = document.createElement('div');
+              card.parentNode.insertBefore(before, card);
+              card.parentNode.insertBefore(wrap, card);
+              wrap.appendChild(card);
+              await new Promise((r) => setTimeout(r, 700));
+              const w = wrap.getBoundingClientRect(), b = before.getBoundingClientRect();
+              const root = card.shadowRoot.querySelector('.root').getBoundingClientRect();
+              const out = { wrapTop: Math.round(w.top), beforeBottom: Math.round(b.bottom), wrapH: Math.round(w.height), rootH: Math.round(root.height), rootTop: Math.round(root.top) };
+              wrap.parentNode.insertBefore(card, wrap);
+              wrap.remove();
+              before.remove();
+              return out;
+            }"""
+        )
+        check("a block parent is not shifted by the card's glow margins", r["wrapTop"] == r["beforeBottom"] and r["rootTop"] >= r["wrapTop"] and abs(r["wrapH"] - r["rootH"]) <= 2, r)
         # The dashboard editor turns pointer events off above a card so a click selects it: the card must follow.
         r = js(
             """async () => {

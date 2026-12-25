@@ -310,6 +310,11 @@ class AreaSummaryCard extends HTMLElement {
       <style>
         :host { display: block; height: 100%; }
         :host(.has-glow) {
+          /* inline-block: a block's negative margins collapse through a plain block parent (the dashboard
+             editor wraps cards in one) and push the whole card up; an inline-block's do not. */
+          display: inline-block;
+          vertical-align: top;
+          width: 100%;
           overflow-x: visible;
           overflow-y: clip;
           box-sizing: border-box;
