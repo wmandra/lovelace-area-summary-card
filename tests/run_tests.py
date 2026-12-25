@@ -597,6 +597,39 @@ def run():
         )
         check("the clip reaches the bottom of the window, not just the card's edge", abs(r["padBottom"] - max(0, r["expected"])) <= 1 and abs(r["hostBottom"] - r["inner"]) <= 1, r)
         check("the padded clip area does not block taps on what is below the card", r["below"] != "area-summary-card", r)
+        # The clip must not depend on how far the page is scrolled (Safari scrolled without end otherwise).
+        make({"name": "Kitchen", "occupancy": {"entity": "binary_sensor.k_occ", "options": {"size": 3000}}})
+        js("document.querySelector('area-summary-card').hass = makeHass()")
+        page.wait_for_timeout(200)
+        pad = lambda: js("parseFloat(getComputedStyle(document.querySelector('area-summary-card')).paddingBottom)")
+        before = pad()
+        js("window.scrollTo(0, 60)")
+        page.wait_for_timeout(300)
+        after = pad()
+        js("window.scrollTo(0, 0)")
+        check("scrolling the page does not change the clip", before == after, (before, after))
+        r = js(
+            """async () => {
+              const wrap = document.createElement('div');
+              wrap.style.cssText = 'height:300px;overflow-y:auto;position:relative;margin:20px;width:600px';
+              const card = document.createElement('area-summary-card');
+              card.setConfig({ type: 'custom:area-summary-card', name: 'Kitchen', occupancy: { entity: 'binary_sensor.k_occ', options: { size: 3000 } } });
+              const tall = document.createElement('div');
+              tall.style.height = '900px';
+              wrap.append(card, tall);
+              document.body.prepend(wrap);
+              card.hass = makeHass();
+              await new Promise((r) => setTimeout(r, 300));
+              const p0 = parseFloat(getComputedStyle(card).paddingBottom);
+              const sh0 = wrap.scrollHeight;
+              wrap.scrollTop = 120;
+              await new Promise((r) => setTimeout(r, 300));
+              const out = { p0, p1: parseFloat(getComputedStyle(card).paddingBottom), sh0, sh1: wrap.scrollHeight };
+              wrap.remove();
+              return out;
+            }"""
+        )
+        check("inside a scrolling container the clip does not follow the scroll either", r["p0"] == r["p1"] and r["sh0"] == r["sh1"], r)
         check("the glow stops when every sensor is off", glow("!g.classList.contains('on')"))
         make({"name": "Kitchen"})
         check("no occupancy means no glow element", js(f"{sr}.querySelector('.glow').hidden") is True)

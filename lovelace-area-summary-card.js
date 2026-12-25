@@ -228,7 +228,6 @@ class AreaSummaryCard extends HTMLElement {
       });
     };
     window.addEventListener("resize", this._clipUpdate);
-    window.addEventListener("scroll", this._clipUpdate, { passive: true, capture: true });
     if (typeof ResizeObserver !== "undefined") {
       this._clipObserver = new ResizeObserver(this._clipUpdate);
       this._clipObserver.observe(this);
@@ -240,22 +239,45 @@ class AreaSummaryCard extends HTMLElement {
     if (!this._clipWatching) return;
     this._clipWatching = false;
     window.removeEventListener("resize", this._clipUpdate);
-    window.removeEventListener("scroll", this._clipUpdate, { capture: true });
     if (this._clipObserver) this._clipObserver.disconnect();
     this._clipObserver = null;
     if (this._clipFrame) cancelAnimationFrame(this._clipFrame);
     this._clipFrame = 0;
   }
 
+  /* The outermost element the card sits in that scrolls by itself (Home Assistant scrolls inside its own
+     container); null when the page itself scrolls. */
+  _scrollParent() {
+    let found = null;
+    for (let n = this.assignedSlot || this.parentNode || this.getRootNode().host; n; n = n.assignedSlot || n.parentNode || (n.getRootNode && n.getRootNode().host)) {
+      if (n.nodeType !== 1 || n === document.documentElement || n === document.body) continue;
+      const o = getComputedStyle(n).overflowY;
+      if (o === "auto" || o === "scroll" || o === "overlay") found = n;
+    }
+    return found;
+  }
+
+  /* The room below the card is measured from where the scrolling area starts, not from what is on screen
+     now, so scrolling cannot change it (a value that followed the scroll made Safari scroll without end). */
   _setClipMargin() {
     if (!this.isConnected || !this.classList.contains("has-glow")) return;
     const root = this.shadowRoot.querySelector(".root");
     if (!root) return;
-    const room = Math.max(0, Math.round(window.innerHeight - root.getBoundingClientRect().bottom));
+    const bottom = root.getBoundingClientRect().bottom;
+    const sc = this._scrollParent();
+    let room;
+    if (sc) {
+      const r = sc.getBoundingClientRect();
+      room = sc.clientHeight - (bottom - r.top - sc.clientTop + sc.scrollTop);
+    } else {
+      room = window.innerHeight - (bottom + window.scrollY);
+    }
+    room = Math.max(0, Math.round(room));
     const glowSize = this._glowEl ? parseFloat(getComputedStyle(this._glowEl).width) || 0 : 0;
     this.style.setProperty("--as-clip-room", `${room}px`);
     this.style.setProperty("--as-clip-top", `${Math.round(glowSize)}px`);
   }
+
 
 
   /* ----- build ----- */
