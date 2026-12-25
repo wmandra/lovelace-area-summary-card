@@ -205,10 +205,52 @@ class AreaSummaryCard extends HTMLElement {
 
   connectedCallback() {
     this._ensureSubs();
+    this._watchClip();
   }
 
   disconnectedCallback() {
     this._unsubscribeAll();
+    this._unwatchClip();
+  }
+
+  /* The glow is clipped at the card's top and bottom edge, so a large glow can never make the page scroll.
+     Where the browser supports overflow-clip-margin, the clip at the bottom is moved down to the bottom of
+     the window instead, so the glow can still fade out over what is below the card. */
+  _watchClip() {
+    if (this._clipWatching) return;
+    this._clipWatching = true;
+    this._clipFrame = 0;
+    this._clipUpdate = () => {
+      if (this._clipFrame) return;
+      this._clipFrame = requestAnimationFrame(() => {
+        this._clipFrame = 0;
+        this._setClipMargin();
+      });
+    };
+    window.addEventListener("resize", this._clipUpdate);
+    window.addEventListener("scroll", this._clipUpdate, { passive: true, capture: true });
+    if (typeof ResizeObserver !== "undefined") {
+      this._clipObserver = new ResizeObserver(this._clipUpdate);
+      this._clipObserver.observe(this);
+    }
+    this._clipUpdate();
+  }
+
+  _unwatchClip() {
+    if (!this._clipWatching) return;
+    this._clipWatching = false;
+    window.removeEventListener("resize", this._clipUpdate);
+    window.removeEventListener("scroll", this._clipUpdate, { capture: true });
+    if (this._clipObserver) this._clipObserver.disconnect();
+    this._clipObserver = null;
+    if (this._clipFrame) cancelAnimationFrame(this._clipFrame);
+    this._clipFrame = 0;
+  }
+
+  _setClipMargin() {
+    if (!this.isConnected || !this.classList.contains("has-glow")) return;
+    const room = Math.max(0, window.innerHeight - this.getBoundingClientRect().bottom);
+    this.style.setProperty("overflow-clip-margin", `${Math.round(room)}px`);
   }
 
   /* ----- build ----- */
@@ -219,6 +261,7 @@ class AreaSummaryCard extends HTMLElement {
     root.innerHTML = `
       <style>
         :host { display: block; height: 100%; }
+        :host(.has-glow) { overflow-x: visible; overflow-y: clip; }
         .root {
           display: flex;
           flex-direction: column;
@@ -338,6 +381,8 @@ class AreaSummaryCard extends HTMLElement {
     if (sw) root.querySelector(".chips").style.width = sw;
 
     this._glowEl = root.querySelector(".glow");
+    this.classList.toggle("has-glow", !!c.glow);
+    if (c.glow) this._clipUpdate && this._clipUpdate();
     if (c.glow) {
       const g = c.glow;
       const set = (k, v) => this._glowEl.style.setProperty(k, v);
