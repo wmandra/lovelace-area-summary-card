@@ -87,7 +87,7 @@ status:
 | `name_size` | `60px` | Headline size. A number (pixels) or any CSS length. |
 | `status_size` | `18px` | Size of the status lines. |
 | `status_max_height` | no limit | Maximum height of the status lines: a number (pixels) or any CSS length. Taller content scrolls inside the card. |
-| `chip_size` | `14px` | Size of the sensors. |
+| `sensor_size` | `14px` | Size of the sensors. (Was `chip_size`; the old name is now an error.) |
 | `sensor_tap_action` | `none` | The tap action for every sensor that has no `tap_action` of its own. `more-info` opens that sensor's entity. |
 | `line_height` | `1.1` | Headline line height. |
 

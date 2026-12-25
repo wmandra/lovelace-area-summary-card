@@ -17,12 +17,13 @@ const AS_DEFAULTS = {
   vertical_align: "top",
   name_size: "60px",
   status_size: "18px",
-  chip_size: "14px",
+  sensor_size: "14px",
   line_height: "1.1",
 };
 
 /* Names that were changed; the card says so instead of quietly ignoring them. */
 const AS_RENAMED = {
+  chip_size: "sensor_size",
   above: "heading_card",
   chips: "sensors",
   below: "status",
@@ -430,8 +431,8 @@ class AreaSummaryCard extends HTMLElement {
     const rootEl = root.querySelector(".root");
     const size = asLength(c.name_size);
     const statusSize = asLength(c.status_size);
-    const chip = asLength(c.chip_size);
-    if (chip && c.chip_size !== AS_DEFAULTS.chip_size) rootEl.style.setProperty("--area-summary-card-chip-size", chip);
+    const chip = asLength(c.sensor_size);
+    if (chip && c.sensor_size !== AS_DEFAULTS.sensor_size) rootEl.style.setProperty("--area-summary-card-chip-size", chip);
     const lh = c.line_height === undefined || c.line_height === null ? null : String(c.line_height);
     if (size && c.name_size !== AS_DEFAULTS.name_size) rootEl.style.setProperty("--area-summary-card-name-size", size);
     if (statusSize && c.status_size !== AS_DEFAULTS.status_size) rootEl.style.setProperty("--area-summary-card-status-size", statusSize);
@@ -755,7 +756,7 @@ const AS_LABELS = {
   line_height: "Name line height",
   tap_action: "Tap action on the name",
   show_sensors: "Show sensors",
-  chip_size: "Sensor size",
+  sensor_size: "Sensor size",
   sensor_width: "Width of the sensors",
   heading_width: "Width of the card",
   status_size: "Status size",
@@ -788,7 +789,7 @@ const AS_HELPERS = {
   name_size: "Any CSS length, or a number of pixels.",
   line_height: "A number such as 1.1.",
   tap_action: "What happens when you tap the name.",
-  chip_size: "Size of the sensors above the name.",
+  sensor_size: "Size of the sensors above the name.",
   sensor_width: "Leave empty for the full width. Any CSS length, or a number of pixels. A narrower row follows the alignment.",
   heading_width: "Leave empty for the full width. Any CSS length, or a number of pixels. A narrower card follows the alignment.",
   status_size: "Any CSS length, or a number of pixels.",
@@ -809,7 +810,7 @@ const AS_HELPERS = {
 };
 
 const AS_MAIN_KEYS = ["area", "name", "icon", "show_sensors", "align", "vertical_align", "name_size", "line_height", "tap_action"];
-const AS_SENSOR_KEYS = ["chip_size", "sensor_width", "sensor_tap_action"];
+const AS_SENSOR_KEYS = ["sensor_size", "sensor_width", "sensor_tap_action"];
 const AS_HEAD_KEYS = ["heading_width"];
 const AS_STATUS_KEYS = ["status_size", "status_max_height"];
 const AS_GLOW_KEYS = ["glow_color", "glow_strength", "glow_pulse", "glow_edge", "glow_size", "glow_style"];
@@ -1280,7 +1281,7 @@ class AreaSummaryCardEditor extends HTMLElement {
         title: "Appearance",
         icon: "mdi:palette-outline",
         schema: [
-          { name: "chip_size", selector: { text: {} } },
+          { name: "sensor_size", selector: { text: {} } },
           { name: "sensor_width", selector: { text: {} } },
         ],
       },

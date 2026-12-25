@@ -287,8 +287,8 @@ def run():
         row = js(f"getComputedStyle({sr}.querySelector('.chips')).flexDirection")
         check("chips sit in a row", row == "row", row)
         check("default chip size is 14px", js(f"getComputedStyle({sr}.querySelector('.chip')).fontSize") == "14px")
-        make({"name": "Hi", "sensors": ["sensor.humidity"], "chip_size": 20})
-        check("chip_size applies", js(f"getComputedStyle({sr}.querySelector('.chip')).fontSize") == "20px")
+        make({"name": "Hi", "sensors": ["sensor.humidity"], "sensor_size": 20})
+        check("sensor_size applies", js(f"getComputedStyle({sr}.querySelector('.chip')).fontSize") == "20px")
         make({"name": "Hi", "sensors": ["sensor.humidity"], "align": "center"})
         check("chips follow the alignment", js(f"getComputedStyle({sr}.querySelector('.chips')).justifyContent") == "center")
         make({"name": "Hi"})
@@ -375,7 +375,7 @@ def run():
         ents = js(f"[...{sl}.querySelectorAll('.list .picker')].map(p => p.value)")
         check("each sensor is its own row with an entity picker", ents == ["sensor.humidity", "sensor.temp"], ents)
         sg = js(f"{sh}.querySelector('.sensorsform').schema.map(g => [g.title, g.schema.map(s => s.name)])")
-        check("Sensors: Appearance and Interactions below the list", sg == [["Appearance", ["chip_size", "sensor_width"]], ["Interactions", ["sensor_tap_action"]]], sg)
+        check("Sensors: Appearance and Interactions below the list", sg == [["Appearance", ["sensor_size", "sensor_width"]], ["Interactions", ["sensor_tap_action"]]], sg)
 
         # edit a sensor: its own editor with a back button
         js(f"{sl}.querySelectorAll('.list .edit')[1].click()")
@@ -418,9 +418,9 @@ def run():
         ev = js("window.events[window.events.length - 1]")
         check("the X removes a sensor", len(ev["sensors"]) == 2 and ev["sensors"][0] == "sensor.other", ev)
         # appearance / interactions
-        js(f"{sh}.querySelector('.sensorsform').dispatchEvent(new CustomEvent('value-changed', {{ detail: {{ value: {{ chip_size: '18px', sensor_tap_action: {{ action: 'more-info' }} }} }} }}))")
+        js(f"{sh}.querySelector('.sensorsform').dispatchEvent(new CustomEvent('value-changed', {{ detail: {{ value: {{ sensor_size: '18px', sensor_tap_action: {{ action: 'more-info' }} }} }} }}))")
         ev = js("window.events[window.events.length - 1]")
-        check("sensor size and tap action are saved", ev.get("chip_size") == "18px" and ev.get("sensor_tap_action") == {"action": "more-info"} and len(ev["sensors"]) == 2, ev)
+        check("sensor size and tap action are saved", ev.get("sensor_size") == "18px" and ev.get("sensor_tap_action") == {"action": "more-info"} and len(ev["sensors"]) == 2, ev)
         # clearing everything
         js(f"{sl}.querySelectorAll('.list .remove')[0].click()")
         js(f"{sl}.querySelectorAll('.list .remove')[0].click()")
@@ -518,7 +518,7 @@ def run():
         check("status shows the lines", js(f"{sr}.querySelectorAll('.line').length") == 1)
 
         # The old names are gone and say so.
-        for old, now in [("above", "heading_card"), ("chips", "sensors"), ("below", "status"), ("name_icon", "icon"), ("above_width", "heading_width"), ("below_size", "status_size"), ("below_max_height", "status_max_height")]:
+        for old, now in [("above", "heading_card"), ("chip_size", "sensor_size"), ("chips", "sensors"), ("below", "status"), ("name_icon", "icon"), ("above_width", "heading_width"), ("below_size", "status_size"), ("below_max_height", "status_max_height")]:
             msg = js("(k) => { try { document.createElement('area-summary-card').setConfig({ name: 'x', [k]: 'mdi:x' }); return ''; } catch (e) { return e.message; } }", old)
             check(f"'{old}' is reported as renamed to '{now}'", now in msg and old in msg, msg)
 
