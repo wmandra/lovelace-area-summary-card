@@ -37,7 +37,7 @@ const AS_RENAMED = {
 };
 
 /* occupancy.options defaults: a warm glow that breathes slowly behind the name while the room is occupied. */
-const AS_GLOW_DEFAULTS = { color: "var(--state-binary_sensor-active-color, #ffc45a)", strength: 30, pulse: 8, edge: "medium", size: "", style: "" };
+const AS_GLOW_DEFAULTS = { color: "var(--state-binary_sensor-active-color, #ffc45a)", strength: 30, pulse: 8, edge: "medium", size: "", style: "", contain: false };
 const AS_GLOW_EDGES = { soft: 100, medium: 45, crisp: 12 };
 
 const AS_ALIGN = ["left", "center", "right"];
@@ -105,9 +105,10 @@ function asNormalizeOccupancy(raw) {
   if (!asIsObject(opts)) throw new Error("'occupancy.options' must be a mapping");
   const g = { ...AS_GLOW_DEFAULTS };
   for (const key of Object.keys(opts)) {
-    if (!(key in AS_GLOW_DEFAULTS)) throw new Error(`'occupancy.options.${key}' is not an option (color, strength, pulse, edge, size, style)`);
+    if (!(key in AS_GLOW_DEFAULTS)) throw new Error(`'occupancy.options.${key}' is not an option (color, strength, pulse, edge, size, style, contain)`);
     if (opts[key] !== undefined && opts[key] !== null && opts[key] !== "") g[key] = opts[key];
   }
+  if (typeof g.contain !== "boolean") throw new Error("'occupancy.options.contain' must be true or false");
   g.strength = Number(g.strength);
   g.pulse = Number(g.pulse);
   if (!Number.isFinite(g.strength) || g.strength < 0 || g.strength > 100) throw new Error("'occupancy.options.strength' must be a percentage from 0 to 100");
@@ -514,6 +515,7 @@ class AreaSummaryCard extends HTMLElement {
           font-weight: var(--area-summary-card-status-weight, 400);
           line-height: 1.3;
         }
+        .root.contain-glow { overflow: hidden; }
         .group { display: contents; }
         .namerow { position: relative; isolation: isolate; }
         .glow {
@@ -584,7 +586,8 @@ class AreaSummaryCard extends HTMLElement {
     this._bgEl.style.opacity = String(c.background_opacity / 100);
     this._bgKey = null;
     this._glowEl = root.querySelector(".glow");
-    this.classList.toggle("has-glow", !!c.glow);
+    this.classList.toggle("has-glow", !!c.glow && !c.glow.contain);
+    root.querySelector(".root").classList.toggle("contain-glow", !!(c.glow && c.glow.contain));
     if (c.glow) this._clipUpdate && this._clipUpdate();
     if (c.glow) {
       const g = c.glow;
@@ -943,6 +946,7 @@ const AS_LABELS = {
   glow_edge: "Edge",
   glow_size: "Size",
   glow_style: "Style",
+  glow_contain: "Keep inside the card",
 };
 
 const AS_HELPERS = {
@@ -977,6 +981,7 @@ const AS_HELPERS = {
   glow_pulse: "Seconds for one full pulse.",
   glow_edge: "How soft the edge of the glow is.",
   glow_size: "Leave empty to follow the name size. A number (pixels) or any CSS length.",
+  glow_contain: "Clip the glow to the card, so it cannot spill over its neighbours.",
   glow_style: "Extra CSS for the glow, for example: translate: 20px -10px",
 };
 
@@ -984,7 +989,7 @@ const AS_MAIN_KEYS = ["area", "name", "icon", "show_sensors", "align", "vertical
 const AS_SENSOR_KEYS = ["sensor_size", "sensor_width", "sensor_tap_action"];
 const AS_HEAD_KEYS = ["heading_width"];
 const AS_STATUS_KEYS = ["status_size", "status_max_height"];
-const AS_GLOW_KEYS = ["glow_color", "glow_strength", "glow_pulse", "glow_edge", "glow_size", "glow_style"];
+const AS_GLOW_KEYS = ["glow_color", "glow_strength", "glow_pulse", "glow_edge", "glow_size", "glow_style", "glow_contain"];
 const AS_SENSOR_FIELDS = ["attribute", "label", "prefix", "suffix", "icon", "template", "tap_action"];
 const AS_LINE_FIELDS = [...AS_SENSOR_FIELDS, "for_each", "empty"];
 
@@ -1431,6 +1436,7 @@ class AreaSummaryCardEditor extends HTMLElement {
           },
           { name: "glow_size", selector: { text: {} } },
           { name: "glow_style", selector: { text: { multiline: true } } },
+          { name: "glow_contain", selector: { boolean: {} } },
         ],
       },
     ];

@@ -110,6 +110,7 @@ occupancy:
     edge: medium                            # soft, medium or crisp
     size: 300                               # optional, default follows the name size
     style: "translate: 20px -10px"          # optional extra CSS for the glow
+    contain: true                           # optional, clip the glow to the card
 ```
 
 | Option | Default | |
@@ -119,9 +120,10 @@ occupancy:
 | `pulse` | `8` | Seconds for one full pulse. |
 | `edge` | `medium` | How soft the edge is: `soft` fades from the centre, `crisp` stays solid almost to the edge. |
 | `size` | 5 × `name_size` | Width of the glow: a number (pixels) or any CSS length. |
+| `contain` | `false` | `true` clips the glow to the card (with its rounded corners), so a big glow cannot spill over the cards around it, for example in a list of rooms. |
 | `style` | none | Extra CSS for the glow, as text (`"translate: 20px -10px"`) or a mapping (`translate: 20px -10px`). Use `translate` rather than `transform` to move it: `transform` is used by the pulse. `left`, `top` and `filter` work too. |
 
-The glow follows `align`. With reduced motion turned on in the device it stays on without pulsing. Its size follows `name_size`; set `--area-summary-card-glow-size` to change it. The glow is not clipped, so it fades out into whatever is around the card.
+The glow follows `align`. With reduced motion turned on in the device it stays on without pulsing. Its size follows `name_size`; set `--area-summary-card-glow-size` to change it. Unless `contain` is on, the glow is not clipped, so it fades out into whatever is around the card.
 
 ### Status lines (`status`) and sensors
 

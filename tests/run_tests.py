@@ -575,6 +575,13 @@ def run():
         make({"name": "Kitchen", "occupancy": {"entity": "binary_sensor.k_occ", "options": {"style": {"translate": "5px 5px"}}}})
         check("style also takes a mapping", glow("getComputedStyle(g).translate") == "5px 5px")
         check("size must be a length", rejects({"occupancy": {"entity": "binary_sensor.x", "options": {"size": {}}}}))
+        make({"name": "Kitchen", "occupancy": {"entity": "binary_sensor.k_occ", "options": {"size": 3000, "contain": True}}})
+        contained = js(f"(() => {{ const cs = getComputedStyle({sr}.querySelector('.root')); return [cs.overflowX, cs.overflowY, document.querySelector('area-summary-card').classList.contains('has-glow')]; }})()")
+        check("contain clips the glow to the card", contained == ["hidden", "hidden", False], contained)
+        make({"name": "Kitchen", "occupancy": {"entity": "binary_sensor.k_occ", "options": {"size": 3000}}})
+        free = js(f"(() => {{ const cs = getComputedStyle({sr}.querySelector('.root')); return [cs.overflowX, cs.overflowY]; }})()")
+        check("without contain the glow is not clipped by the card", free == ["visible", "visible"], free)
+        check("contain must be true or false", rejects({"occupancy": {"entity": "binary_sensor.x", "options": {"contain": "yes"}}}))
         make({"name": "Kitchen", "occupancy": {"entity": ["binary_sensor.k_occ", "binary_sensor.k_occ2"], "options": {"pulse": 4, "strength": 60, "edge": "crisp", "color": "rgb(10, 20, 30)"}}})
         js("window.states['binary_sensor.k_occ'].state = 'off'; document.querySelector('area-summary-card').hass = makeHass()")
         # A glow far bigger than the window must not make the page scroll.
@@ -720,7 +727,7 @@ def run():
         js("""() => { const ed = document.createElement('area-summary-card-editor'); ed.setConfig({ type: 'custom:area-summary-card', occupancy: { entity: 'binary_sensor.k_occ', options: { pulse: 4 } } }); document.body.appendChild(ed); window.ed9 = ed; window.events9 = []; ed.addEventListener('config-changed', (e) => window.events9.push(e.detail.config)); }""")
         s9 = "window.ed9.shadowRoot"
         od = js(f"{s9}.querySelector('.occform').data")
-        check("the Occupancy form shows the saved values and defaults", od == {"glow_color": DEFAULT_COLOR, "glow_strength": 30, "glow_pulse": 4, "glow_edge": "medium", "glow_size": "", "glow_style": ""}, od)
+        check("the Occupancy form shows the saved values and defaults", od == {"glow_color": DEFAULT_COLOR, "glow_strength": 30, "glow_pulse": 4, "glow_edge": "medium", "glow_size": "", "glow_style": "", "glow_contain": False}, od)
         check("the default color is the theme's active color for binary sensors", "--state-binary_sensor-active-color" in DEFAULT_COLOR)
         os_ = js(f"{s9}.querySelector('.occform').schema.map(g => g.title || g.name)")
         check("the Occupancy form is just the Appearance group", os_ == ["Appearance"], os_)
