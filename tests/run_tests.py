@@ -214,6 +214,25 @@ def run():
         js(f"{sr}.querySelector('.name').click()")
         acts = js("window.actions")
         check("tapping the headline runs its action", len(acts) == 1 and acts[0]["config"]["tap_action"]["navigation_path"] == "weather", acts)
+        # disable_tap_actions: nothing is tappable and a tap goes to whatever holds the card.
+        full = {"name": "Hi", "tap_action": {"action": "navigate", "navigation_path": "weather"},
+                "sensors": [{"entity": "sensor.temp", "tap_action": {"action": "more-info"}}, "sensor.humidity"],
+                "sensor_tap_action": {"action": "more-info"},
+                "status": [{"entity": "binary_sensor.problem", "tap_action": {"action": "navigate", "navigation_path": "problems"}}]}
+        make(full)
+        check("by default the name, sensors and status lines are tappable", js(f"{sr}.querySelectorAll('.tappable').length") >= 4, js(f"{sr}.querySelectorAll('.tappable').length"))
+        make({**full, "disable_tap_actions": False})
+        check("disable_tap_actions: false changes nothing", js(f"{sr}.querySelectorAll('.tappable').length") >= 4)
+        make({**full, "disable_tap_actions": True})
+        check("disable_tap_actions: nothing is tappable", js(f"{sr}.querySelectorAll('.tappable, [role=button]').length") == 0, js(f"{sr}.querySelectorAll('.tappable').length"))
+        check("disable_tap_actions: no tab stops are left", js(f"[...{sr}.querySelectorAll('.name, .chip, .line')].every(e => e.tabIndex < 0 || e.getAttribute('tabindex') === null)"))
+        js("window.__actions = []; window.__parent = 0; document.addEventListener('hass-action', (e) => window.__actions.push(e.detail.config))")
+        js(f"document.addEventListener('click', () => window.__parent++, {{ once: true }}); {sr}.querySelector('.chip').click()")
+        check("disable_tap_actions: a tap on a sensor runs no action and reaches the parent", js("window.__actions.length") == 0 and js("window.__parent") == 1, js("[window.__actions.length, window.__parent]"))
+        js(f"{sr}.querySelector('.name').click(); {sr}.querySelector('.line').click()")
+        check("disable_tap_actions: name and status line run no action", js("window.__actions.length") == 0, js("window.__actions"))
+        make({**full, "disable_tap_actions": "true"})
+        check("disable_tap_actions accepts the string true", js(f"{sr}.querySelectorAll('.tappable').length") == 0)
         make({"name": "Hi", "tap_action": {"action": "none"}})
         check("action none is not tappable", js(f"{sr}.querySelector('.name').classList.contains('tappable')") is False)
 
@@ -381,7 +400,7 @@ def run():
         schema = js(f"{sh}.querySelector('.mainform').schema.map(g => g.title || g.name)")
         check("Main: area, then Content, Features, Appearance, Interactions", schema == ["area", "Content", "Features", "Appearance", "Interactions"], schema)
         inner = js(f"{sh}.querySelector('.mainform').schema.map(g => g.schema ? g.schema.map(s => s.name) : [])")
-        check("Main groups hold the right fields", inner == [[], ["name", "icon"], ["show_sensors"], ["align", "vertical_align", "name_size", "line_height", "show_icon", "height", "padding", "show_background", "background", "background_opacity"], ["tap_action"]], inner)
+        check("Main groups hold the right fields", inner == [[], ["name", "icon"], ["show_sensors"], ["align", "vertical_align", "name_size", "line_height", "show_icon", "height", "padding", "show_background", "background", "background_opacity"], ["tap_action", "disable_tap_actions"]], inner)
         check("groups start collapsed", js(f"{sh}.querySelector('.mainform').schema.every(g => !g.expanded)"))
         d = js(f"{sh}.querySelector('.mainform').data")
         check("Main shows defaults, the name and the old icon", d["align"] == "left" and d["name_size"] == "60px" and d["name"] == "Hi" and d["icon"] == "mdi:home", d)

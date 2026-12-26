@@ -20,6 +20,7 @@ const AS_DEFAULTS = {
   sensor_size: "14px",
   line_height: "1.1",
   show_icon: false,
+  disable_tap_actions: false,
   show_background: false,
   background_opacity: 100,
 };
@@ -166,6 +167,7 @@ function asNormalize(config) {
     out.name = String(out.name);
   }
   out.show_icon = asBool(out.show_icon);
+  out.disable_tap_actions = asBool(out.disable_tap_actions);
   out.show_background = asBool(out.show_background);
   if (out.background !== undefined && out.background !== null && typeof out.background !== "string") {
     throw new Error("'background' must be an image path or URL, or a CSS background");
@@ -710,7 +712,8 @@ class AreaSummaryCard extends HTMLElement {
   }
 
   _makeTappable(el, action, detailConfig) {
-    if (!asActive(action)) return;
+    /* With disable_tap_actions nothing in the card is tappable, so a tap reaches whatever holds the card. */
+    if (this._config.disable_tap_actions || !asActive(action)) return;
     el.classList.add("tappable");
     el.setAttribute("role", "button");
     el.tabIndex = 0;
@@ -927,6 +930,7 @@ const AS_LABELS = {
   background: "Background",
   background_opacity: "Background opacity",
   tap_action: "Tap action on the name",
+  disable_tap_actions: "Disable all tap actions",
   show_sensors: "Show sensors",
   sensor_size: "Sensor size",
   sensor_width: "Width of the sensors",
@@ -968,6 +972,7 @@ const AS_HELPERS = {
   name_size: "Any CSS length, or a number of pixels.",
   line_height: "A number such as 1.1.",
   tap_action: "What happens when you tap the name.",
+  disable_tap_actions: "Turns off every tap action in the card (name, sensors and status lines), so a tap goes to whatever holds the card, for example a navigation card tile. The actions stay in the configuration.",
   sensor_size: "Size of the sensors above the name.",
   sensor_width: "Leave empty for the full width. Any CSS length, or a number of pixels. A narrower row follows the alignment.",
   heading_width: "Leave empty for the full width. Any CSS length, or a number of pixels. A narrower card follows the alignment.",
@@ -989,7 +994,7 @@ const AS_HELPERS = {
   glow_style: "Extra CSS for the glow, for example: translate: 20px -10px",
 };
 
-const AS_MAIN_KEYS = ["area", "name", "icon", "show_sensors", "align", "vertical_align", "name_size", "line_height", "show_icon", "height", "padding", "show_background", "background", "background_opacity", "tap_action"];
+const AS_MAIN_KEYS = ["area", "name", "icon", "show_sensors", "align", "vertical_align", "name_size", "line_height", "show_icon", "height", "padding", "show_background", "background", "background_opacity", "tap_action", "disable_tap_actions"];
 const AS_SENSOR_KEYS = ["sensor_size", "sensor_width", "sensor_tap_action"];
 const AS_HEAD_KEYS = ["heading_width"];
 const AS_STATUS_KEYS = ["status_size", "status_max_height"];
@@ -1405,7 +1410,7 @@ class AreaSummaryCardEditor extends HTMLElement {
         type: "expandable",
         title: "Interactions",
         icon: "mdi:gesture-tap",
-        schema: [{ name: "tap_action", selector: { ui_action: {} } }],
+        schema: [{ name: "tap_action", selector: { ui_action: {} } }, { name: "disable_tap_actions", selector: { boolean: {} } }],
       },
     ];
   }

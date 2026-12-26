@@ -79,6 +79,7 @@ status:
 | `sensors` | `[]` | A row of small readouts above the name. Same entries as the status lines (see below), shown in a row that wraps. A single mapping or a bare entity id also works. |
 | `status` | `[]` | A list of status lines under the name (see below). A single mapping or a bare entity id also works. |
 | `tap_action` | `none` | What tapping the headline does. Any Home Assistant action, for example `navigate`. |
+| `disable_tap_actions` | `false` | `true` turns off every tap action in the card: the headline, the sensors (`sensor_tap_action` and each `tap_action`) and the status lines. Nothing is tappable, so a tap goes to whatever holds the card, for example a tile of a navigation card in `mode: page`. The actions stay in the configuration and work again when this is off. It cannot reach inside a `heading_card`, which is a separate card with its own actions. |
 | `align` | `left` | `left`, `center` or `right`. |
 | `vertical_align` | `top` | `top`, `center`, `bottom` or `name`. Where the content sits when the card is taller than it needs to be. `name` keeps the name at the exact vertical middle of the card, with the chips or card above and the lines below growing outward, so the name is at the same height on every page whatever else the card shows. The card is only taller when you give it rows in the layout options (`grid_options: rows: 4`); with `rows: auto` it fits its content and this makes no difference. |
 | `heading_width` | full width | Width of the heading card: a number (pixels) or any CSS length such as `300px` or `50%`. A narrower card follows `align`. |
@@ -224,7 +225,7 @@ MIT
 
 The visual editor has five tabs: Main, Sensors, Heading, Status and Occupancy.
 
-- **Main:** the area, then collapsible Content (name, icon), Features (`show_sensors`), Appearance (alignment, vertical alignment, name size, line height, show icon, height, show background, background, background opacity) and Interactions (tap action).
+- **Main:** the area, then collapsible Content (name, icon), Features (`show_sensors`), Appearance (alignment, vertical alignment, name size, line height, show icon, height, show background, background, background opacity) and Interactions (tap action, disable all tap actions).
 - **Sensors:** each sensor is its own row: an entity picker, a drag handle to reorder, an X to remove and a pencil that opens that sensor's own editor with a back button (entity, icon or the entity's own icon, label, attribute, before and after the value, template, and a collapsible Interactions with the tap action; a code switch shows the sensor as YAML). While the card has an area, the picker that adds a sensor lists only the entities of that area (an entity's own area, or else its device's); to use an entity from elsewhere, such as an outdoor light level, put it in the YAML. The Status tab works the same way. Below the list are collapsible Appearance (sensor size and width) and Interactions (the tap action for all sensors).
 - **Heading:** the `heading_card`, chosen with the card picker and edited with the card's own visual editor (with a code switch and a delete button), and a collapsible Appearance with its width.
 - **Status:** the status lines, as rows with the same per-row editor plus the repeat-for-each-item fields (`for_each` and `empty`), and a collapsible Appearance with the size and maximum height.
