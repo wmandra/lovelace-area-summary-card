@@ -25,12 +25,19 @@
   };
   window.areas = { great_room: { area_id: "great_room", name: "Great Room" } };
   window.subs = [];
+  window.wsCalls = [];
+  window.areaTemplates = undefined;
+  window.wsHandler = null;
   window.unsubbed = 0;
   window.makeHass = (extra) => ({
     states: window.states,
     areas: window.areas,
     formatEntityState: (s) => (s.attributes.unit_of_measurement ? `${s.state} ${s.attributes.unit_of_measurement}` : s.state === "off" ? "Off" : s.state),
     formatEntityAttributeValue: (s, a) => "fmt:" + s.attributes[a],
+    callWS: (msg) => {
+      window.wsCalls.push(msg);
+      return window.wsHandler ? window.wsHandler(msg) : Promise.resolve({ area_templates: window.areaTemplates });
+    },
     connection: {
       subscribeMessage: (cb, msg) => {
         const sub = { cb, msg, off: false };
@@ -44,6 +51,8 @@
   window.makeCard = async (config, hassExtra) => {
     const host = document.getElementById("host");
     host.innerHTML = "";
+    customElements.get("area-summary-card")._resetTemplates();
+    window.wsCalls.length = 0;
     window.subs.length = 0;
     window.unsubbed = 0;
     window.actions.length = 0;

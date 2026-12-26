@@ -155,6 +155,59 @@ function asNormalize(config) {
   return out;
 }
 
+/* ---------- dashboard templates ---------- */
+
+/* `area_templates` is a dashboard-level key, keyed by area id. A card with an `area` takes the entry of that
+   area as its base; the card's own options win. The entry may hold keys of other cards (a card that is not
+   this one prefixes its keys with its own name, for example `navigation_path`): they are ignored here. */
+const AS_DASH_CACHE = new Map();
+const AS_KNOWN_TEMPLATES = new Map();
+
+function asDashboardPath() {
+  const segment = location.pathname.split("/").filter(Boolean)[0] || "";
+  return !segment || segment === "lovelace" ? null : segment;
+}
+
+/* The entries read the last time, so a card created later can use them straight away. */
+function asKnownTemplates() {
+  return AS_KNOWN_TEMPLATES.get(String(asDashboardPath())) || null;
+}
+
+function asLoadTemplates(hass) {
+  const urlPath = asDashboardPath();
+  const key = String(urlPath);
+  const hit = AS_DASH_CACHE.get(key);
+  if (hit && Date.now() - hit.at < 5000) return hit.promise;
+  const promise = Promise.resolve(hass.callWS({ type: "lovelace/config", url_path: urlPath })).then((dashboard) => {
+    const templates = dashboard && dashboard.area_templates;
+    const out = asIsObject(templates) ? templates : {};
+    AS_KNOWN_TEMPLATES.set(key, out);
+    return out;
+  });
+  AS_DASH_CACHE.set(key, { at: Date.now(), promise });
+  promise.catch(() => AS_DASH_CACHE.delete(key));
+  return promise;
+}
+
+/* Objects merge, everything else (lists included) is replaced. `null` in the card removes what the template
+   gives for that key. */
+function asMerge(base, over) {
+  if (!asIsObject(base) || !asIsObject(over)) return over === undefined ? base : over;
+  const out = { ...base };
+  for (const key of Object.keys(over)) {
+    if (over[key] === null && key in base) delete out[key];
+    else out[key] = asMerge(base[key], over[key]);
+  }
+  return out;
+}
+
+function asTemplateEntry(config) {
+  if (!asIsObject(config) || typeof config.area !== "string" || !config.area) return null;
+  const templates = asKnownTemplates();
+  const entry = templates && templates[config.area];
+  return asIsObject(entry) ? entry : null;
+}
+
 /* ---------- card ---------- */
 
 class AreaSummaryCard extends HTMLElement {
@@ -180,7 +233,20 @@ class AreaSummaryCard extends HTMLElement {
   }
 
   setConfig(config) {
-    const cfg = asNormalize(config);
+    this._raw = config;
+    this._applyRaw();
+    this._tplAsked = false;
+    this._loadTemplates();
+  }
+
+  /* The card's own config on top of the dashboard's `area_templates` entry for its area. */
+  _applyRaw() {
+    const entry = asTemplateEntry(this._raw);
+    const merged = entry ? asMerge(entry, this._raw) : asIsObject(this._raw) ? { ...this._raw } : this._raw;
+    /* null on an option with a default means "use the default" (also before the template has arrived). */
+    if (asIsObject(merged)) for (const key of Object.keys(merged)) if (merged[key] === null && key in AS_DEFAULTS) delete merged[key];
+    const cfg = asNormalize(merged);
+    this._entryUsed = entry ? JSON.stringify(entry) : "";
     this._unsubscribeAll();
     this._tpl = {};
     this._config = cfg;
@@ -189,8 +255,35 @@ class AreaSummaryCard extends HTMLElement {
     this._update();
   }
 
+  /* Read the dashboard's templates once there is a `hass`; when the entry for this area differs from the one
+     used for the first render, render again. Without templates or without access the card works as before. */
+  async _loadTemplates() {
+    const raw = this._raw;
+    if (this._tplAsked || !this._hass || !this._hass.callWS || !asIsObject(raw) || typeof raw.area !== "string" || !raw.area) return;
+    this._tplAsked = true;
+    try {
+      await asLoadTemplates(this._hass);
+    } catch (err) {
+      return;
+    }
+    if (this._raw !== raw) return;
+    const entry = asTemplateEntry(raw);
+    if ((entry ? JSON.stringify(entry) : "") === this._entryUsed) return;
+    try {
+      this._applyRaw();
+    } catch (err) {
+      this.shadowRoot.innerHTML = `<ha-card><div style="padding:16px;color:var(--error-color,#db4437)">Area summary card: ${String(err && err.message ? err.message : err).replace(/</g, "&lt;")}</div></ha-card>`;
+    }
+  }
+
+  static _resetTemplates() {
+    AS_DASH_CACHE.clear();
+    AS_KNOWN_TEMPLATES.clear();
+  }
+
   set hass(hass) {
     this._hass = hass;
+    this._loadTemplates();
     if (this._aboveCard) this._aboveCard.hass = hass;
     this._ensureSubs();
     this._update();

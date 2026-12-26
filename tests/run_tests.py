@@ -748,6 +748,90 @@ def run():
         check("labels and helpers work for every schema entry, groups included", res > 20, res)
         check("a glow helper shows its default and the empty ones do not", js("window.ed9.shadowRoot.querySelector('.occform').computeHelper({ name: 'glow_pulse' })").endswith("(Default: 8)") and "Default" not in js("window.ed9.shadowRoot.querySelector('.occform').computeHelper({ name: 'glow_size' })"))
 
+
+        # Dashboard area_templates: the entry for the card's area is the base, the card's own config wins.
+        tmpl = {
+            "kitchen": {
+                "navigation_path": "kitchen",
+                "vertical_align": "name",
+                "sensors": [{"entity": "sensor.humidity"}, {"entity": "sensor.alarm"}],
+                "status": [{"entity": "binary_sensor.problem", "attribute": "status"}],
+                "occupancy": {"entity": "binary_sensor.problem", "options": {"strength": 70}},
+            },
+            "garage": {"navigation_path": "garage", "sensors": [{"entity": "sensor.humidity"}]},
+        }
+        js("(t) => { window.areaTemplates = t; }", tmpl)
+        chip_values = lambda: js(f"[...{sr}.querySelectorAll('.chip')].map(c => c.querySelector('.value').textContent)")
+        hum = js("window.states['sensor.humidity'].state") + " %"
+        status_text = "fmt:All systems normal."
+        line_values = lambda: js(f"[...{sr}.querySelectorAll('.line')].map(l => l.querySelector('.value').textContent)")
+        make({"area": "kitchen"})
+        check("a card with only an area asks for the dashboard config once", js("window.wsCalls.length") == 1 and js("window.wsCalls[0].type") == "lovelace/config", js("window.wsCalls"))
+        check("the template gives the sensors", chip_values() == [hum, "disarmed"], chip_values())
+        check("the template gives the status", line_values() == [status_text], line_values())
+        check("the template gives the occupancy glow", js(f"{sr}.querySelector('.glow').hidden") is False)
+        check("the template gives vertical_align", js("document.querySelector('area-summary-card')._config.vertical_align") == "name")
+        check("a key of another card in the entry is ignored without an error", "Area summary card:" not in js(f"{sr}.textContent"))
+        make({"area": "kitchen", "status": [{"entity": "sensor.alarm"}]})
+        check("the card's list replaces the template's list", line_values() == ["disarmed"], line_values())
+        check("what the card does not set still comes from the template", chip_values() == [hum, "disarmed"], chip_values())
+        make({"area": "kitchen", "occupancy": {"options": {"strength": 20}}})
+        check("objects merge key by key", js("document.querySelector('area-summary-card')._config.glow.strength") == 20 and js("document.querySelector('area-summary-card')._config.glow.entities")[0] == "binary_sensor.problem")
+        make({"area": "kitchen", "status": None})
+        check("null removes what the template gives", line_values() == [], line_values())
+        make({"area": "kitchen", "vertical_align": None})
+        check("null on a scalar gives back the card's own default", js("document.querySelector('area-summary-card')._config.vertical_align") == "top", js("document.querySelector('area-summary-card')._config.vertical_align"))
+        make({"area": "kitchen", "name": None})
+        check("null on a key the template does not have changes nothing", js("document.querySelector('area-summary-card')._config.name") is None)
+        js("(t) => { window.areaTemplates = t; }", {**tmpl, "pantry": {"name": "Pantry"}})
+        make({"area": "pantry"})
+        check("a template can give a plain option such as the name", text(".name") == "Pantry", text(".name"))
+        make({"area": "pantry", "name": None})
+        check("null removes a plain option the template gives", js("'name' in document.querySelector('area-summary-card')._config") is False)
+        js("(t) => { window.areaTemplates = t; }", tmpl)
+        make({"area": "garage"})
+        check("another area uses its own entry", chip_values() == [hum] and line_values() == [], (chip_values(), line_values()))
+        make({"area": "great_room"})
+        check("an area without an entry works as before", js(f"{sr}.querySelector('.name').textContent") == "Great Room" and chip_values() == [])
+        make({"name": "Hi"})
+        check("a card without an area does not ask for the dashboard config", js("window.wsCalls.length") == 0)
+        js("(t) => { window.areaTemplates = t; }", {"kitchen": "not a mapping"})
+        make({"area": "kitchen"})
+        check("an entry that is not a mapping is ignored", chip_values() == [])
+        js("(t) => { window.areaTemplates = t; }", tmpl)
+
+        # The first render happens before the dashboard answers; the card renders again when the entry differs.
+        js("() => { window.wsHandler = () => new Promise((r) => { window.wsAnswer = () => r({ area_templates: window.areaTemplates }); }); }")
+        make({"area": "kitchen"})
+        check("before the dashboard answers the card shows what it has", chip_values() == [], chip_values())
+        js("() => window.wsAnswer()")
+        page.wait_for_timeout(60)
+        check("when it answers the card renders the template", chip_values() == [hum, "disarmed"], chip_values())
+        js("() => { window.wsHandler = () => Promise.reject(new Error('no access')); }")
+        make({"area": "kitchen", "sensors": [{"entity": "sensor.alarm"}]})
+        check("without access to the dashboard config the card works with its own config", chip_values() == ["disarmed"], chip_values())
+        js("() => { window.wsHandler = null; }")
+
+        # A card made after the entries were read uses them in its first render.
+        make({"area": "kitchen"})
+        js("""() => { const c = document.createElement("area-summary-card"); c.setConfig({ type: "custom:area-summary-card", area: "garage" }); window.lateCard = c; document.getElementById("host").appendChild(c); }""")
+        late = js("[...window.lateCard.shadowRoot.querySelectorAll('.chip')].map(c => c.querySelector('.value').textContent)")
+        check("a card made later renders with the known template at once", len(late) == 1, late)
+        js("() => { window.lateCard.hass = makeHass(); }")
+        page.wait_for_timeout(60)
+        late = js("[...window.lateCard.shadowRoot.querySelectorAll('.chip')].map(c => c.querySelector('.value').textContent)")
+        check("and gets the entry for its own area after it loads", late == [hum], late)
+        # The next setConfig on the same card (the editor does this on every change) asks again and keeps the base.
+        js("() => window.lateCard.setConfig({ type: 'custom:area-summary-card', area: 'kitchen' })")
+        late = js("[...window.lateCard.shadowRoot.querySelectorAll('.chip')].map(c => c.querySelector('.value').textContent)")
+        check("changing the area switches to that area's entry", late == [hum, "disarmed"], late)
+        # An error inside a template is shown by the card instead of throwing.
+        js("(t) => { window.areaTemplates = t; }", {"kitchen": {"vertical_align": "sideways"}})
+        make({"area": "kitchen"})
+        err = js(f"{sr}.textContent")
+        check("a bad value from a template is shown as an error", "vertical_align" in err, err)
+        js("(t) => { window.areaTemplates = t; }", tmpl)
+
         browser.close()
     server.shutdown()
     print()

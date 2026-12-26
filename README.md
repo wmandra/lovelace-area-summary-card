@@ -153,6 +153,43 @@ Sensors and status lines take the same options. An entry needs an `entity` or a 
 
 Templates run in Home Assistant, so they update on their own when the entities they use change. The variables `area_id` and `area_name` are available when `area` is set. The card ends its subscriptions when it leaves the page, and starts them again when it comes back.
 
+## Area templates (dashboard level)
+
+A dashboard can define what each room shows once, under a top-level `area_templates` key (next to `views`; edit the dashboard in raw configuration mode). Entries are keyed by the **Home Assistant area id**:
+
+```yaml
+area_templates:
+  kitchen:
+    vertical_align: name
+    sensors:
+      - entity: sensor.kitchen_environment_temperature
+        icon: auto
+    occupancy:
+      entity: binary_sensor.room_presence_kitchen
+```
+
+A card whose `area` is `kitchen` takes that entry as its base, so this is a complete card:
+
+```yaml
+type: custom:area-summary-card
+area: kitchen
+```
+
+Anything set on the card wins over the entry:
+
+- Mappings merge key by key (`occupancy.options.strength` on the card changes only that option).
+- Lists are replaced as a whole (a `sensors` list on the card replaces the entry's list).
+- `null` removes what the entry gives for that option (`status: null`), and gives back the card's default for an option that has one.
+- Leave `status` out of the entry and set it on the card (a view-only line), so a room tile built from the same entry does not show it.
+
+The entry's keys follow this card's options. This card owns that schema and ignores keys it does not know. A card that is not this one prefixes every key it reads with its own name (the navigation card reads `navigation_path`), so the same entry can serve both.
+
+Notes:
+
+- The card reads the dashboard configuration once when it loads (a few seconds of cache; no polling). Before it arrives the card shows its own config, then redraws if the entry adds something. Without access to the dashboard configuration it works with its own config.
+- Only the dashboard the card sits in is read. There is no import from another dashboard yet.
+- An entry that is not a mapping is ignored. An invalid value in an entry (for example `vertical_align: sideways`) is shown on the card as an error.
+
 ## Styling
 
 CSS variables (card-mod or a theme): `--area-summary-card-text-color`, `--area-summary-card-font-family`, `--area-summary-card-padding` (default `0 16px`), `--area-summary-card-gap`, `--area-summary-card-chip-size`, `--area-summary-card-chip-weight`, `--area-summary-card-chip-gap`, `--area-summary-card-name-size`, `--area-summary-card-name-weight`, `--area-summary-card-name-letter-spacing`, `--area-summary-card-line-height`, `--area-summary-card-status-size`, `--area-summary-card-status-weight`, `--area-summary-card-line-gap`, `--area-summary-card-label-opacity`, `--area-summary-card-icon-color`.
