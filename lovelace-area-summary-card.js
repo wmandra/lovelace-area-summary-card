@@ -157,7 +157,7 @@ function asNormalize(config) {
   if (!AS_VALIGN.includes(out.vertical_align)) {
     throw new Error(`'vertical_align' must be one of: ${AS_VALIGN.join(", ")}`);
   }
-  for (const key of ["heading_width", "sensor_width", "status_max_height", "height"]) {
+  for (const key of ["heading_width", "sensor_width", "status_max_height", "height", "padding"]) {
     if (out[key] !== undefined && out[key] !== null && asLength(out[key]) === null) {
       throw new Error(`'${key}' must be a number of pixels or a CSS length`);
     }
@@ -579,6 +579,8 @@ class AreaSummaryCard extends HTMLElement {
     const sw = asLength(c.sensor_width);
     if (sw) root.querySelector(".chips").style.width = sw;
 
+    const padding = asLength(c.padding);
+    if (padding) rootEl.style.setProperty("--area-summary-card-padding", padding);
     const height = asLength(c.height);
     if (height) this.style.setProperty("--as-height", height);
     else this.style.removeProperty("--as-height");
@@ -920,6 +922,7 @@ const AS_LABELS = {
   line_height: "Name line height",
   show_icon: "Show the icon",
   height: "Height",
+  padding: "Padding",
   show_background: "Show a background",
   background: "Background",
   background_opacity: "Background opacity",
@@ -954,6 +957,7 @@ const AS_HELPERS = {
   name: "Your own text. A template works, for example a greeting that follows the time of day.",
   icon: "Leave empty to use the area's own icon. It is shown before the name when Show the icon is on.",
   show_icon: "Shows the icon (this field, or else the area's icon) before the name.",
+  padding: "Space inside the card: a number of pixels (all sides) or CSS shorthand such as 12px 16px 0 (top, sides, bottom). Leave empty for 0 16px.",
   height: "Leave empty for the height the layout gives the card. Any CSS length, or a number of pixels. Use rows: auto in the layout options.",
   show_background: "Shows an image behind the card: the background below, or else the area's picture.",
   background: "An image path or URL, for example /local/kitchen.jpg, or any CSS background such as a gradient. Leave empty to use the area's picture.",
@@ -985,7 +989,7 @@ const AS_HELPERS = {
   glow_style: "Extra CSS for the glow, for example: translate: 20px -10px",
 };
 
-const AS_MAIN_KEYS = ["area", "name", "icon", "show_sensors", "align", "vertical_align", "name_size", "line_height", "show_icon", "height", "show_background", "background", "background_opacity", "tap_action"];
+const AS_MAIN_KEYS = ["area", "name", "icon", "show_sensors", "align", "vertical_align", "name_size", "line_height", "show_icon", "height", "padding", "show_background", "background", "background_opacity", "tap_action"];
 const AS_SENSOR_KEYS = ["sensor_size", "sensor_width", "sensor_tap_action"];
 const AS_HEAD_KEYS = ["heading_width"];
 const AS_STATUS_KEYS = ["status_size", "status_max_height"];
@@ -1391,6 +1395,7 @@ class AreaSummaryCardEditor extends HTMLElement {
           { name: "line_height", selector: { text: {} } },
           { name: "show_icon", selector: { boolean: {} } },
           { name: "height", selector: { text: {} } },
+          { name: "padding", selector: { text: {} } },
           { name: "show_background", selector: { boolean: {} } },
           { name: "background", selector: { text: {} } },
           { name: "background_opacity", selector: { number: { min: 0, max: 100, step: 5, mode: "slider", unit_of_measurement: "%" } } },

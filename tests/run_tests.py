@@ -166,6 +166,15 @@ def run():
         err = js("""(() => { try { document.createElement('area-summary-card').setConfig({ status: [{ entity: 'sensor.a', for_each: '{x}' }] }); return ''; } catch (e) { return e.message; } })()""")
         check("for_each needs an attribute", "attribute" in err, err)
 
+        # padding
+        make({"name": "Hi"})
+        pad = lambda: js(f"getComputedStyle({sr}.querySelector('.root')).padding")
+        check("the default padding is 0 16px", pad() == "0px 16px", pad())
+        make({"name": "Hi", "padding": "12px 16px 0"})
+        check("padding takes CSS shorthand", pad() == "12px 16px 0px", pad())
+        make({"name": "Hi", "padding": 10})
+        check("a number is pixels on all sides", pad() == "10px", pad())
+
         # 6d. Maximum height of the lines.
         make({"status": ["sensor.humidity", "sensor.humidity", "sensor.humidity"], "status_max_height": 30})
         mh = js(f"(() => {{ const l = {sr}.querySelector('.lines'); const cs = getComputedStyle(l); return [cs.maxHeight, cs.overflowY, l.scrollHeight > l.clientHeight]; }})()")
@@ -309,6 +318,7 @@ def run():
         # 11. Config checks.
         def rejects(config):
             return js("""(c) => { try { document.createElement('area-summary-card').setConfig(c); return false; } catch (e) { return true; } }""", config)
+        check("padding must be a length", rejects({"padding": {}}))
 
         check("above needs a type", rejects({"heading_card": {"entity": "x"}}))
         check("above must be a mapping", rejects({"heading_card": "weather"}))
@@ -371,7 +381,7 @@ def run():
         schema = js(f"{sh}.querySelector('.mainform').schema.map(g => g.title || g.name)")
         check("Main: area, then Content, Features, Appearance, Interactions", schema == ["area", "Content", "Features", "Appearance", "Interactions"], schema)
         inner = js(f"{sh}.querySelector('.mainform').schema.map(g => g.schema ? g.schema.map(s => s.name) : [])")
-        check("Main groups hold the right fields", inner == [[], ["name", "icon"], ["show_sensors"], ["align", "vertical_align", "name_size", "line_height", "show_icon", "height", "show_background", "background", "background_opacity"], ["tap_action"]], inner)
+        check("Main groups hold the right fields", inner == [[], ["name", "icon"], ["show_sensors"], ["align", "vertical_align", "name_size", "line_height", "show_icon", "height", "padding", "show_background", "background", "background_opacity"], ["tap_action"]], inner)
         check("groups start collapsed", js(f"{sh}.querySelector('.mainform').schema.every(g => !g.expanded)"))
         d = js(f"{sh}.querySelector('.mainform').data")
         check("Main shows defaults, the name and the old icon", d["align"] == "left" and d["name_size"] == "60px" and d["name"] == "Hi" and d["icon"] == "mdi:home", d)
@@ -904,7 +914,7 @@ def run():
         js("""() => { const ed = document.createElement('area-summary-card-editor'); ed.setConfig({ type: 'custom:area-summary-card', area: 'lounge' }); document.body.appendChild(ed); window.ed10 = ed; window.events10 = []; ed.addEventListener('config-changed', (e) => window.events10.push(e.detail.config)); }""")
         s10 = "window.ed10.shadowRoot"
         app = js(f"{s10}.querySelector('.mainform').schema.find(g => g.title === 'Appearance').schema.map(s => s.name)")
-        check("Appearance holds the new options after the old ones", app[-5:] == ["show_icon", "height", "show_background", "background", "background_opacity"], app)
+        check("Appearance holds the new options after the old ones", app[-6:] == ["show_icon", "height", "padding", "show_background", "background", "background_opacity"], app)
         d = js(f"{s10}.querySelector('.mainform').data")
         check("the editor shows the defaults", d["show_icon"] is False and d["show_background"] is False and d["background_opacity"] == 100, d)
         js(f"{s10}.querySelector('.mainform').dispatchEvent(new CustomEvent('value-changed', {{ detail: {{ value: {{ ...{s10}.querySelector('.mainform').data, show_icon: false, show_background: true, background_opacity: 100 }} }} }}))")
