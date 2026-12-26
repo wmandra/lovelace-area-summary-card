@@ -19,6 +19,9 @@ const AS_DEFAULTS = {
   status_size: "18px",
   sensor_size: "14px",
   line_height: "1.1",
+  show_icon: false,
+  show_background: false,
+  background_opacity: 100,
 };
 
 /* Names that were changed; the card says so instead of quietly ignoring them. */
@@ -61,6 +64,17 @@ function asLength(value) {
   const s = value.trim();
   if (/^\d+(\.\d+)?$/.test(s)) return `${s}px`;
   return s || null;
+}
+
+function asBool(v) {
+  return v === true || v === "true";
+}
+
+/* An image path or URL becomes a url(); anything else is used as a CSS background (a gradient, a color). */
+function asBackgroundCss(value) {
+  const v = String(value).trim();
+  if (/^(\/|\.\/|https?:\/\/|data:)/i.test(v)) return { image: `url("${v.replace(/["\\]/g, "\\$&")}")` };
+  return { css: v };
 }
 
 function asNormalizeLines(list, key) {
@@ -142,13 +156,22 @@ function asNormalize(config) {
   if (!AS_VALIGN.includes(out.vertical_align)) {
     throw new Error(`'vertical_align' must be one of: ${AS_VALIGN.join(", ")}`);
   }
-  for (const key of ["heading_width", "sensor_width", "status_max_height"]) {
+  for (const key of ["heading_width", "sensor_width", "status_max_height", "height"]) {
     if (out[key] !== undefined && out[key] !== null && asLength(out[key]) === null) {
       throw new Error(`'${key}' must be a number of pixels or a CSS length`);
     }
   }
   if (out.name !== undefined && out.name !== null && typeof out.name !== "string") {
     out.name = String(out.name);
+  }
+  out.show_icon = asBool(out.show_icon);
+  out.show_background = asBool(out.show_background);
+  if (out.background !== undefined && out.background !== null && typeof out.background !== "string") {
+    throw new Error("'background' must be an image path or URL, or a CSS background");
+  }
+  out.background_opacity = Number(out.background_opacity);
+  if (!Number.isFinite(out.background_opacity) || out.background_opacity < 0 || out.background_opacity > 100) {
+    throw new Error("'background_opacity' must be a percentage from 0 to 100");
   }
   out.glow = asNormalizeOccupancy(config.occupancy);
   delete out.occupancy;
@@ -402,7 +425,7 @@ class AreaSummaryCard extends HTMLElement {
     const root = this.shadowRoot;
     root.innerHTML = `
       <style>
-        :host { display: block; height: 100%; }
+        :host { display: block; height: var(--as-height, 100%); }
         :host(.has-glow) {
           /* inline-block: a block's negative margins collapse through a plain block parent (the dashboard
              editor wraps cards in one) and push the whole card up; an inline-block's do not. */
@@ -417,11 +440,13 @@ class AreaSummaryCard extends HTMLElement {
           padding-bottom: var(--as-clip-room, 0px);
           margin-top: calc(-1 * var(--as-clip-top, 0px));
           margin-bottom: calc(-1 * var(--as-clip-room, 0px));
-          height: calc(100% + var(--as-clip-top, 0px) + var(--as-clip-room, 0px));
+          height: calc(var(--as-height, 100%) + var(--as-clip-top, 0px) + var(--as-clip-room, 0px));
         }
         :host(.has-glow) .root { pointer-events: auto; }
         :host(.has-glow.as-ptr-off) .root { pointer-events: none; }
         .root {
+          position: relative;
+          isolation: isolate;
           display: flex;
           flex-direction: column;
           justify-content: flex-start;
@@ -433,6 +458,18 @@ class AreaSummaryCard extends HTMLElement {
           color: var(--area-summary-card-text-color, var(--primary-text-color));
           font-family: var(--area-summary-card-font-family, inherit);
         }
+        .bg {
+          position: absolute;
+          inset: 0;
+          z-index: -1;
+          pointer-events: none;
+          overflow: hidden;
+          border-radius: var(--area-summary-card-radius, var(--ha-card-border-radius, 12px));
+          background-size: cover;
+          background-position: center;
+          background-repeat: no-repeat;
+        }
+        .bg[hidden] { display: none; }
         .root.center { align-items: center; text-align: center; }
         .root.right { align-items: flex-end; text-align: right; }
         .root.v-center { justify-content: center; }
@@ -516,6 +553,7 @@ class AreaSummaryCard extends HTMLElement {
         .error { opacity: 0.6; font-style: italic; }
       </style>
       <div class="root ${c.align} v-${c.vertical_align}">
+        <div class="bg" hidden></div>
         <div class="above"></div>
         <div class="chips" hidden></div>
         <div class="namerow" hidden><div class="glow" hidden></div><ha-icon class="nameicon" hidden></ha-icon><div class="name" hidden></div></div>
@@ -539,6 +577,12 @@ class AreaSummaryCard extends HTMLElement {
     const sw = asLength(c.sensor_width);
     if (sw) root.querySelector(".chips").style.width = sw;
 
+    const height = asLength(c.height);
+    if (height) this.style.setProperty("--as-height", height);
+    else this.style.removeProperty("--as-height");
+    this._bgEl = root.querySelector(".bg");
+    this._bgEl.style.opacity = String(c.background_opacity / 100);
+    this._bgKey = null;
     this._glowEl = root.querySelector(".glow");
     this.classList.toggle("has-glow", !!c.glow);
     if (c.glow) this._clipUpdate && this._clipUpdate();
@@ -793,15 +837,15 @@ class AreaSummaryCard extends HTMLElement {
     const head = this._headline();
     this._nameEl.textContent = head.text;
     this._nameEl.hidden = head.text === "";
-    let nameIcon = c.icon || "";
-    if (nameIcon === "area") {
-      const area = c.area && this._hass && this._hass.areas && this._hass.areas[c.area];
-      nameIcon = (area && area.icon) || "";
-    }
+    /* The icon is the card's `icon` or else the area's own; show_icon decides whether it is shown. */
+    const area = c.area && this._hass && this._hass.areas && this._hass.areas[c.area];
+    let nameIcon = "";
+    if (c.show_icon) nameIcon = (c.icon && c.icon !== "area" ? c.icon : "") || (area && area.icon) || "";
     if (nameIcon) this._nameIconEl.setAttribute("icon", nameIcon);
     this._nameIconEl.hidden = !nameIcon || head.text === "";
     this._nameRowEl.hidden = head.text === "";
     this._nameEl.classList.toggle("error", head.error);
+    this._updateBackground(area);
     if (c.glow && this._glowEl) {
       const states = (this._hass && this._hass.states) || {};
       const occupied = c.glow.entities.some((id) => states[id] && states[id].state === "on");
@@ -810,6 +854,30 @@ class AreaSummaryCard extends HTMLElement {
     }
     this._lineEls.forEach((rec, i) => (rec.group ? this._updateGroup(rec) : this._updateLine(rec, `line${i}`)));
     this._chipEls.forEach((rec, i) => (rec.group ? this._updateGroup(rec) : this._updateLine(rec, `chip${i}`)));
+  }
+
+  /* With show_background the card's `background` is used; without one, the area's picture. */
+  _updateBackground(area) {
+    const c = this._config;
+    const el = this._bgEl;
+    if (!el) return;
+    let value = "";
+    if (c.show_background) value = (typeof c.background === "string" && c.background.trim()) || (area && area.picture) || "";
+    if (value === this._bgKey) return;
+    this._bgKey = value;
+    el.style.background = "";
+    el.style.backgroundImage = "";
+    if (!value) {
+      el.hidden = true;
+      return;
+    }
+    const bg = asBackgroundCss(value);
+    if (bg.image) {
+      el.style.backgroundImage = bg.image;
+    } else {
+      el.style.background = bg.css;
+    }
+    el.hidden = false;
   }
 
   _updateLine({ el, label, value, def, icon }, key) {
@@ -847,6 +915,11 @@ const AS_LABELS = {
   vertical_align: "Vertical alignment",
   name_size: "Name size",
   line_height: "Name line height",
+  show_icon: "Show the icon",
+  height: "Height",
+  show_background: "Show a background",
+  background: "Background",
+  background_opacity: "Background opacity",
   tap_action: "Tap action on the name",
   show_sensors: "Show sensors",
   sensor_size: "Sensor size",
@@ -875,7 +948,12 @@ const AS_LABELS = {
 const AS_HELPERS = {
   area: "Shows the area's name. Leave empty if you give a name.",
   name: "Your own text. A template works, for example a greeting that follows the time of day.",
-  icon: "An icon shown before the name. In YAML, area uses the area's own icon.",
+  icon: "Leave empty to use the area's own icon. It is shown before the name when Show the icon is on.",
+  show_icon: "Shows the icon (this field, or else the area's icon) before the name.",
+  height: "Leave empty for the height the layout gives the card. Any CSS length, or a number of pixels. Use rows: auto in the layout options.",
+  show_background: "Shows an image behind the card: the background below, or else the area's picture.",
+  background: "An image path or URL, for example /local/kitchen.jpg, or any CSS background such as a gradient. Leave empty to use the area's picture.",
+  background_opacity: "How strongly the background shows, in percent.",
   show_sensors: "On shows the sensors above the name. Off shows the heading card there instead. Both can be set up, only one is shown.",
   align: "Where the text sits.",
   vertical_align: "Where the content sits when the card is taller than it needs to be (set the card's rows in the layout options). Name keeps the name at the exact middle of the card, with what is above and below it growing outward, so the name is at the same height on every page.",
@@ -902,7 +980,7 @@ const AS_HELPERS = {
   glow_style: "Extra CSS for the glow, for example: translate: 20px -10px",
 };
 
-const AS_MAIN_KEYS = ["area", "name", "icon", "show_sensors", "align", "vertical_align", "name_size", "line_height", "tap_action"];
+const AS_MAIN_KEYS = ["area", "name", "icon", "show_sensors", "align", "vertical_align", "name_size", "line_height", "show_icon", "height", "show_background", "background", "background_opacity", "tap_action"];
 const AS_SENSOR_KEYS = ["sensor_size", "sensor_width", "sensor_tap_action"];
 const AS_HEAD_KEYS = ["heading_width"];
 const AS_STATUS_KEYS = ["status_size", "status_max_height"];
@@ -1306,6 +1384,11 @@ class AreaSummaryCardEditor extends HTMLElement {
           },
           { name: "name_size", selector: { text: {} } },
           { name: "line_height", selector: { text: {} } },
+          { name: "show_icon", selector: { boolean: {} } },
+          { name: "height", selector: { text: {} } },
+          { name: "show_background", selector: { boolean: {} } },
+          { name: "background", selector: { text: {} } },
+          { name: "background_opacity", selector: { number: { min: 0, max: 100, step: 5, mode: "slider", unit_of_measurement: "%" } } },
         ],
       },
       {

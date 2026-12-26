@@ -83,7 +83,12 @@ status:
 | `vertical_align` | `top` | `top`, `center`, `bottom` or `name`. Where the content sits when the card is taller than it needs to be. `name` keeps the name at the exact vertical middle of the card, with the chips or card above and the lines below growing outward, so the name is at the same height on every page whatever else the card shows. The card is only taller when you give it rows in the layout options (`grid_options: rows: 4`); with `rows: auto` it fits its content and this makes no difference. |
 | `heading_width` | full width | Width of the heading card: a number (pixels) or any CSS length such as `300px` or `50%`. A narrower card follows `align`. |
 | `sensor_width` | full width | Width of the row of sensors, same units. A narrower row follows `align`. |
-| `icon` | none | An icon shown before the headline, for example `mdi:weather-lightning`. `area` uses the area's own icon (hidden if the area has none). Size follows `name_size`; colour and size can be set with `--area-summary-card-name-icon-color` and `--area-summary-card-name-icon-size`. |
+| `show_icon` | `false` | Shows an icon before the headline. The icon is `icon` or, without one, the area's own icon (nothing is shown if there is neither). Before this option existed, setting `icon` was enough to show it; now `show_icon: true` is needed. |
+| `icon` | none | The icon used when `show_icon` is on, for example `mdi:weather-lightning`. `area` means the area's own icon (the default). Size follows `name_size`; colour and size can be set with `--area-summary-card-name-icon-color` and `--area-summary-card-name-icon-size`. |
+| `height` | none | Height of the card: a number (pixels) or any CSS length. Without it the layout decides (use `grid_options: rows: auto` to fit the content). With it the card is exactly this tall, so `vertical_align` has room to work. |
+| `show_background` | `false` | Shows an image behind the card: `background` if you set one, otherwise the area's picture (nothing if the area has none). |
+| `background` | none | An image path or URL, such as `/local/kitchen.jpg`, shown when `show_background` is on. Anything that is not a path or URL is used as a CSS `background` (a gradient or a color). The image covers the card; the corners follow `--area-summary-card-radius` or the theme's card radius. |
+| `background_opacity` | `100` | How strongly the background shows, from 0 to 100 percent. It dims only the background, not the text. |
 | `name_size` | `60px` | Headline size. A number (pixels) or any CSS length. |
 | `status_size` | `18px` | Size of the status lines. |
 | `status_max_height` | no limit | Maximum height of the status lines: a number (pixels) or any CSS length. Taller content scrolls inside the card. |
@@ -216,7 +221,7 @@ MIT
 
 The visual editor has five tabs: Main, Sensors, Heading, Status and Occupancy.
 
-- **Main:** the area, then collapsible Content (name, icon), Features (`show_sensors`), Appearance (alignment, vertical alignment, name size, line height) and Interactions (tap action).
+- **Main:** the area, then collapsible Content (name, icon), Features (`show_sensors`), Appearance (alignment, vertical alignment, name size, line height, show icon, height, show background, background, background opacity) and Interactions (tap action).
 - **Sensors:** each sensor is its own row: an entity picker, a drag handle to reorder, an X to remove and a pencil that opens that sensor's own editor with a back button (entity, icon or the entity's own icon, label, attribute, before and after the value, template, and a collapsible Interactions with the tap action; a code switch shows the sensor as YAML). While the card has an area, the picker that adds a sensor lists only the entities of that area (an entity's own area, or else its device's); to use an entity from elsewhere, such as an outdoor light level, put it in the YAML. The Status tab works the same way. Below the list are collapsible Appearance (sensor size and width) and Interactions (the tap action for all sensors).
 - **Heading:** the `heading_card`, chosen with the card picker and edited with the card's own visual editor (with a code switch and a delete button), and a collapsible Appearance with its width.
 - **Status:** the status lines, as rows with the same per-row editor plus the repeat-for-each-item fields (`for_each` and `empty`), and a collapsible Appearance with the size and maximum height.
