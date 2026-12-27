@@ -38,7 +38,7 @@ const AS_RENAMED = {
 };
 
 /* occupancy.options defaults: a warm glow that breathes slowly behind the name while the room is occupied. */
-const AS_GLOW_DEFAULTS = { color: "var(--state-binary_sensor-active-color, #ffc45a)", strength: 30, pulse: 8, edge: "medium", size: "", style: "", contain: false };
+const AS_GLOW_DEFAULTS = { color: "var(--state-binary_sensor-occupancy-on-color, var(--state-binary_sensor-on-color, var(--state-binary_sensor-active-color, #ffc45a)))", strength: 30, pulse: 8, edge: "medium", size: "", style: "", contain: false };
 const AS_GLOW_EDGES = { soft: 100, medium: 45, crisp: 12 };
 
 const AS_ALIGN = ["left", "center", "right"];
@@ -985,7 +985,7 @@ const AS_HELPERS = {
   for_each: "Needs an attribute that holds a list. Write the row with {Field} names from each item, for example {Event}: {Headline} ({value} for a plain list).",
   empty: "Shown when the list has no items.",
   occupancy_entity: "The glow pulses behind the name while any of these is on. Leave empty for no glow.",
-  glow_color: "Any CSS color, for example green, #ffc45a or var(--primary-color). The default is your theme's active color for binary sensors.",
+  glow_color: "Any CSS color, for example green, #ffc45a or var(--primary-color). The default is your theme's color for an occupancy sensor that is on (the same variables as the entity control card, most specific first).",
   glow_strength: "How bright the glow is, in percent.",
   glow_pulse: "Seconds for one full pulse.",
   glow_edge: "How soft the edge of the glow is.",

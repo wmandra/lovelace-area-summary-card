@@ -13,7 +13,7 @@ from playwright.sync_api import sync_playwright
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 failures = []
-DEFAULT_COLOR = "var(--state-binary_sensor-active-color, #ffc45a)"
+DEFAULT_COLOR = "var(--state-binary_sensor-occupancy-on-color, var(--state-binary_sensor-on-color, var(--state-binary_sensor-active-color, #ffc45a)))"
 
 
 def serve():
@@ -592,6 +592,16 @@ def run():
         check("the default pulse is 8 seconds", glow("getComputedStyle(g).animationDuration") == "8s", glow("getComputedStyle(g).animationDuration"))
         check("the glow sits behind the name", glow("+getComputedStyle(g).zIndex") == -1)
         check("the glow is clipped top and bottom only, so it fades out sideways", js("(() => { const cs = getComputedStyle(document.querySelector('area-summary-card')); return [cs.overflowX, cs.overflowY]; })()") == ["visible", "clip"])
+        # the default color follows the theme's variables, most specific first
+        def glow_rgb(vars_):
+            js("(v) => { const r = document.documentElement.style; ['--state-binary_sensor-occupancy-on-color', '--state-binary_sensor-on-color', '--state-binary_sensor-active-color', '--area-summary-card-glow-color'].forEach(k => r.removeProperty(k)); Object.entries(v).forEach(([k, x]) => r.setProperty(k, x)); }", vars_)
+            return glow("(() => { g.style.color = 'var(--glow-color)'; const c = getComputedStyle(g).color; g.style.color = ''; return c; })()")
+        check("glow color: no theme variable gives amber", glow_rgb({}) == "rgb(255, 196, 90)", glow_rgb({}))
+        check("glow color: the domain's active color", glow_rgb({"--state-binary_sensor-active-color": "rgb(4, 5, 6)"}) == "rgb(4, 5, 6)")
+        check("glow color: the on color wins over active", glow_rgb({"--state-binary_sensor-active-color": "rgb(4, 5, 6)", "--state-binary_sensor-on-color": "rgb(7, 8, 9)"}) == "rgb(7, 8, 9)")
+        check("glow color: the occupancy color wins over on and active", glow_rgb({"--state-binary_sensor-active-color": "rgb(4, 5, 6)", "--state-binary_sensor-on-color": "rgb(7, 8, 9)", "--state-binary_sensor-occupancy-on-color": "rgb(1, 2, 3)"}) == "rgb(1, 2, 3)")
+        check("glow color: the card's own theme variable wins over all of them", glow_rgb({"--state-binary_sensor-occupancy-on-color": "rgb(1, 2, 3)", "--area-summary-card-glow-color": "rgb(11, 12, 13)"}) == "rgb(11, 12, 13)")
+        glow_rgb({})
         gradient = glow("getComputedStyle(g).backgroundImage")
         check("the default glow is 30% with a medium edge", "radial-gradient" in gradient and "55%" in gradient.replace("55.0", "55"), gradient)
         make({"name": "Kitchen", "occupancy": {"entity": ["binary_sensor.k_occ", "binary_sensor.k_occ2"], "options": {"pulse": 4, "strength": 60, "edge": "crisp", "color": "rgb(10, 20, 30)"}}})
@@ -757,7 +767,7 @@ def run():
         s9 = "window.ed9.shadowRoot"
         od = js(f"{s9}.querySelector('.occform').data")
         check("the Occupancy form shows the saved values and defaults", od == {"glow_color": DEFAULT_COLOR, "glow_strength": 30, "glow_pulse": 4, "glow_edge": "medium", "glow_size": "", "glow_style": "", "glow_contain": False}, od)
-        check("the default color is the theme's active color for binary sensors", "--state-binary_sensor-active-color" in DEFAULT_COLOR)
+        check("the default color is the theme's occupancy color, then on, then active", DEFAULT_COLOR.index("occupancy-on") < DEFAULT_COLOR.index("binary_sensor-on-color") < DEFAULT_COLOR.index("binary_sensor-active-color"))
         os_ = js(f"{s9}.querySelector('.occform').schema.map(g => g.title || g.name)")
         check("the Occupancy form is just the Appearance group", os_ == ["Appearance"], os_)
         check("the sensors are a titled list", js(f"{s9}.querySelector('.occlist')._lines") == ["binary_sensor.k_occ"] and js(f"{s9}.querySelector('.occlist').shadowRoot.querySelector('.title').textContent") == "Occupancy sensors")

@@ -117,7 +117,7 @@ occupancy:
 
 | Option | Default | |
 | --- | --- | --- |
-| `color` | `var(--state-binary_sensor-active-color)` (amber if the theme has none) | Any CSS color, for example `green`, `#ffc45a` or `var(--primary-color)`. A theme can also set `--area-summary-card-glow-color`. |
+| `color` | the theme's color for an occupancy sensor that is on: `--state-binary_sensor-occupancy-on-color`, then `--state-binary_sensor-on-color`, then `--state-binary_sensor-active-color` (amber if the theme has none) | Any CSS color, for example `green`, `#ffc45a` or `var(--primary-color)`. A theme can also set `--area-summary-card-glow-color`. |
 | `strength` | `30` | How bright the glow is, in percent. A theme can also set `--area-summary-card-glow-strength` (for example `30%`). |
 | `pulse` | `8` | Seconds for one full pulse. |
 | `edge` | `medium` | How soft the edge is: `soft` fades from the centre, `crisp` stays solid almost to the edge. |
