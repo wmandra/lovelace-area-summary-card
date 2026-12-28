@@ -175,6 +175,24 @@ def run():
         make({"name": "Hi", "padding": 10})
         check("a number is pixels on all sides", pad() == "10px", pad())
 
+        # margin
+        hostm = lambda: js("(() => { const c = getComputedStyle(document.querySelector('area-summary-card')); return [c.marginTop, c.marginRight, c.marginBottom, c.marginLeft]; })()")
+        hostw = lambda: js("document.querySelector('area-summary-card').getBoundingClientRect().width")
+        make({"name": "Hi"})
+        w0 = hostw()
+        check("no margin by default", hostm() == ["0px", "0px", "0px", "0px"], hostm())
+        make({"name": "Hi", "margin": "0 -8px 0 0"})
+        check("margin takes CSS shorthand with negatives, and a negative right margin widens the card", hostm() == ["0px", "-8px", "0px", "0px"] and abs(hostw() - w0 - 8) < 1, [hostm(), hostw(), w0])
+        make({"name": "Hi", "margin": 10})
+        check("a margin number is pixels on all sides", hostm() == ["10px"] * 4, hostm())
+        make({"name": "Hi", "margin": "-10 0 0"})
+        check("plain numbers in a margin shorthand are pixels", hostm() == ["-10px", "0px", "0px", "0px"], hostm())
+        make({"name": "Hi", "margin": "calc(100% - 20px) 0"})
+        check("a calc() is one token", hostm()[1] == "0px" and hostm()[0] != "0px", hostm())
+        make({"name": "Hi", "margin": 6})
+        make({"name": "Hi"})
+        check("removing the margin from the config removes it", hostm() == ["0px", "0px", "0px", "0px"], hostm())
+
         # 6d. Maximum height of the lines.
         make({"status": ["sensor.humidity", "sensor.humidity", "sensor.humidity"], "status_max_height": 30})
         mh = js(f"(() => {{ const l = {sr}.querySelector('.lines'); const cs = getComputedStyle(l); return [cs.maxHeight, cs.overflowY, l.scrollHeight > l.clientHeight]; }})()")
@@ -338,6 +356,7 @@ def run():
         def rejects(config):
             return js("""(c) => { try { document.createElement('area-summary-card').setConfig(c); return false; } catch (e) { return true; } }""", config)
         check("padding must be a length", rejects({"padding": {}}))
+        check("margin must be a length or up to four", rejects({"margin": {}}) and rejects({"margin": "1 2 3 4 5"}) and not rejects({"margin": "1 2 3 4"}) and not rejects({"margin": "calc(1px + 2px) 0"}))
 
         check("above needs a type", rejects({"heading_card": {"entity": "x"}}))
         check("above must be a mapping", rejects({"heading_card": "weather"}))
@@ -400,7 +419,7 @@ def run():
         schema = js(f"{sh}.querySelector('.mainform').schema.map(g => g.title || g.name)")
         check("Main: area, then Content, Features, Appearance, Interactions", schema == ["area", "Content", "Features", "Appearance", "Interactions"], schema)
         inner = js(f"{sh}.querySelector('.mainform').schema.map(g => g.schema ? g.schema.map(s => s.name) : [])")
-        check("Main groups hold the right fields", inner == [[], ["name", "icon"], ["show_sensors"], ["align", "vertical_align", "name_size", "line_height", "show_icon", "height", "padding", "show_background", "background", "background_opacity"], ["tap_action", "disable_tap_actions"]], inner)
+        check("Main groups hold the right fields", inner == [[], ["name", "icon"], ["show_sensors"], ["align", "vertical_align", "name_size", "line_height", "show_icon", "height", "padding", "margin", "show_background", "background", "background_opacity"], ["tap_action", "disable_tap_actions"]], inner)
         check("groups start collapsed", js(f"{sh}.querySelector('.mainform').schema.every(g => !g.expanded)"))
         d = js(f"{sh}.querySelector('.mainform').data")
         check("Main shows defaults, the name and the old icon", d["align"] == "left" and d["name_size"] == "60px" and d["name"] == "Hi" and d["icon"] == "mdi:home", d)
@@ -943,7 +962,7 @@ def run():
         js("""() => { const ed = document.createElement('area-summary-card-editor'); ed.setConfig({ type: 'custom:area-summary-card', area: 'lounge' }); document.body.appendChild(ed); window.ed10 = ed; window.events10 = []; ed.addEventListener('config-changed', (e) => window.events10.push(e.detail.config)); }""")
         s10 = "window.ed10.shadowRoot"
         app = js(f"{s10}.querySelector('.mainform').schema.find(g => g.title === 'Appearance').schema.map(s => s.name)")
-        check("Appearance holds the new options after the old ones", app[-6:] == ["show_icon", "height", "padding", "show_background", "background", "background_opacity"], app)
+        check("Appearance holds the new options after the old ones", app[-7:] == ["show_icon", "height", "padding", "margin", "show_background", "background", "background_opacity"], app)
         d = js(f"{s10}.querySelector('.mainform').data")
         check("the editor shows the defaults", d["show_icon"] is False and d["show_background"] is False and d["background_opacity"] == 100, d)
         js(f"{s10}.querySelector('.mainform').dispatchEvent(new CustomEvent('value-changed', {{ detail: {{ value: {{ ...{s10}.querySelector('.mainform').data, show_icon: false, show_background: true, background_opacity: 100 }} }} }}))")

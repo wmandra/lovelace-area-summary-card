@@ -67,6 +67,27 @@ function asLength(value) {
   return s || null;
 }
 
+/* A margin: a number of pixels, or one to four lengths where a plain number is pixels and negatives are allowed. */
+function asMargin(value) {
+  if (value === undefined || value === null || value === "") return null;
+  if (typeof value === "number") return `${value}px`;
+  if (typeof value !== "string") return null;
+  const tokens = [];
+  let depth = 0;
+  let cur = "";
+  for (const ch of value.trim()) {
+    if (ch === "(") depth += 1;
+    if (ch === ")") depth -= 1;
+    if (/\s/.test(ch) && depth === 0) {
+      if (cur) tokens.push(cur);
+      cur = "";
+    } else cur += ch;
+  }
+  if (cur) tokens.push(cur);
+  if (!tokens.length) return null;
+  return tokens.map((t) => (/^-?(?:\d+\.?\d*|\.\d+)$/.test(t) ? (Number(t) === 0 ? "0" : `${Number(t)}px`) : t)).join(" ");
+}
+
 function asBool(v) {
   return v === true || v === "true";
 }
@@ -157,6 +178,10 @@ function asNormalize(config) {
   }
   if (!AS_VALIGN.includes(out.vertical_align)) {
     throw new Error(`'vertical_align' must be one of: ${AS_VALIGN.join(", ")}`);
+  }
+  if (out.margin !== undefined && out.margin !== null && out.margin !== "") {
+    const tokens = asMargin(out.margin);
+    if (tokens === null || tokens.split(/\s+(?![^(]*\))/).length > 4) throw new Error("'margin' must be a number of pixels or one to four CSS lengths");
   }
   for (const key of ["heading_width", "sensor_width", "status_max_height", "height", "padding"]) {
     if (out[key] !== undefined && out[key] !== null && asLength(out[key]) === null) {
@@ -583,6 +608,9 @@ class AreaSummaryCard extends HTMLElement {
 
     const padding = asLength(c.padding);
     if (padding) rootEl.style.setProperty("--area-summary-card-padding", padding);
+    const margin = asMargin(c.margin);
+    if (margin) this.style.setProperty("margin", margin);
+    else this.style.removeProperty("margin");
     const height = asLength(c.height);
     if (height) this.style.setProperty("--as-height", height);
     else this.style.removeProperty("--as-height");
@@ -926,6 +954,7 @@ const AS_LABELS = {
   show_icon: "Show the icon",
   height: "Height",
   padding: "Padding",
+  margin: "Margin",
   show_background: "Show a background",
   background: "Background",
   background_opacity: "Background opacity",
@@ -961,6 +990,7 @@ const AS_HELPERS = {
   name: "Your own text. A template works, for example a greeting that follows the time of day.",
   icon: "Leave empty to use the area's own icon. It is shown before the name when Show the icon is on.",
   show_icon: "Shows the icon (this field, or else the area's icon) before the name.",
+  margin: "Space around the card: a number of pixels (all sides) or one to four CSS lengths such as 0 -8px 0 0 (negatives are allowed, for example to bleed past the section). Leave empty for none.",
   padding: "Space inside the card: a number of pixels (all sides) or CSS shorthand such as 12px 16px 0 (top, sides, bottom). Leave empty for 0 16px.",
   height: "Leave empty for the height the layout gives the card. Any CSS length, or a number of pixels. Use rows: auto in the layout options.",
   show_background: "Shows an image behind the card: the background below, or else the area's picture.",
@@ -994,7 +1024,7 @@ const AS_HELPERS = {
   glow_style: "Extra CSS for the glow, for example: translate: 20px -10px",
 };
 
-const AS_MAIN_KEYS = ["area", "name", "icon", "show_sensors", "align", "vertical_align", "name_size", "line_height", "show_icon", "height", "padding", "show_background", "background", "background_opacity", "tap_action", "disable_tap_actions"];
+const AS_MAIN_KEYS = ["area", "name", "icon", "show_sensors", "align", "vertical_align", "name_size", "line_height", "show_icon", "height", "padding", "margin", "show_background", "background", "background_opacity", "tap_action", "disable_tap_actions"];
 const AS_SENSOR_KEYS = ["sensor_size", "sensor_width", "sensor_tap_action"];
 const AS_HEAD_KEYS = ["heading_width"];
 const AS_STATUS_KEYS = ["status_size", "status_max_height"];
@@ -1401,6 +1431,7 @@ class AreaSummaryCardEditor extends HTMLElement {
           { name: "show_icon", selector: { boolean: {} } },
           { name: "height", selector: { text: {} } },
           { name: "padding", selector: { text: {} } },
+          { name: "margin", selector: { text: {} } },
           { name: "show_background", selector: { boolean: {} } },
           { name: "background", selector: { text: {} } },
           { name: "background_opacity", selector: { number: { min: 0, max: 100, step: 5, mode: "slider", unit_of_measurement: "%" } } },
