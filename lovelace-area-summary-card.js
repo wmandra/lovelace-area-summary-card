@@ -279,8 +279,29 @@ class AreaSummaryCard extends HTMLElement {
     return document.createElement("area-summary-card-editor");
   }
 
-  static getStubConfig() {
-    return { type: "custom:area-summary-card", name: "Welcome" };
+  /* The card picker previews the card with this. It uses the area that has the most temperature, humidity
+     and light level sensors (an entity is in an area through its own area, or else its device's), shows up to
+     three of them, and falls back to a plain headline when there is no such area. */
+  static getStubConfig(hass) {
+    const stub = { type: "custom:area-summary-card", name: "Welcome" };
+    const areas = (hass && hass.areas) || {};
+    const states = (hass && hass.states) || {};
+    const wanted = ["temperature", "humidity", "illuminance"];
+    const found = {};
+    for (const id of Object.keys(states)) {
+      const dc = states[id].attributes && states[id].attributes.device_class;
+      if (!id.startsWith("sensor.") || !wanted.includes(dc)) continue;
+      const reg = hass.entities && hass.entities[id];
+      const dev = reg && reg.device_id && hass.devices ? hass.devices[reg.device_id] : null;
+      const area = (reg && reg.area_id) || (dev && dev.area_id) || null;
+      if (!area || !areas[area]) continue;
+      (found[area] = found[area] || []).push(id);
+    }
+    const best = Object.keys(found).sort((a, b) => found[b].length - found[a].length || a.localeCompare(b))[0];
+    if (!best) return stub;
+    const rank = (id) => wanted.indexOf(states[id].attributes.device_class);
+    const sensors = found[best].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b)).slice(0, 3);
+    return { type: "custom:area-summary-card", area: best, sensors: sensors.map((entity) => ({ entity, icon: "auto" })) };
   }
 
   setConfig(config) {

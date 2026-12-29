@@ -973,8 +973,35 @@ def run():
         check("the editor writes opacity, height and background", ev.get("background_opacity") == 55 and ev.get("height") == "300" and ev.get("background") == "/local/k.jpg", ev)
         lab = js(f"(() => {{ const f = {s10}.querySelector('.mainform'); return ['show_icon','height','show_background','background','background_opacity'].map(n => [f.computeLabel({{name: n}}), f.computeHelper({{name: n}})]); }})()")
         check("the new options have labels and helpers", all(l and h and l != n for (l, h), n in zip(lab, ['show_icon','height','show_background','background','background_opacity'])), lab)
+        stubs = page.evaluate("""(() => {
+          const S = (dc) => ({ state: '5', attributes: { device_class: dc } });
+          const G = customElements.get('area-summary-card').getStubConfig;
+          const areas = { kitchen: { area_id: 'kitchen' }, den: { area_id: 'den' } };
+          const states = {
+            'sensor.k_temp': S('temperature'), 'sensor.k_hum': S('humidity'), 'sensor.k_lux': S('illuminance'), 'sensor.k_temp2': S('temperature'),
+            'sensor.d_temp': S('temperature'), 'sensor.d_dev': S('humidity'), 'sensor.nope': S('temperature'), 'sensor.pw': S('power'), 'sensor.noarea': S('temperature'),
+            'light.k': S(undefined),
+          };
+          const entities = {
+            'sensor.k_temp': { area_id: 'kitchen' }, 'sensor.k_hum': { area_id: 'kitchen' }, 'sensor.k_lux': { device_id: 'dk' }, 'sensor.k_temp2': { area_id: 'kitchen' },
+            'sensor.d_temp': { area_id: 'den' }, 'sensor.d_dev': { device_id: 'dd' }, 'sensor.nope': { area_id: 'gone' }, 'sensor.pw': { area_id: 'kitchen' },
+          };
+          const devices = { dk: { area_id: 'kitchen' }, dd: { area_id: 'den' } };
+          return {
+            best: G({ areas, states, entities, devices }),
+            none: G({ areas: {}, states, entities, devices }),
+            nohass: G(),
+            viaDevice: G({ areas, states: { 'sensor.x': S('humidity') }, entities: { 'sensor.x': { device_id: 'dd' } }, devices }),
+            tie: G({ areas, states: { 'sensor.a': S('temperature'), 'sensor.b': S('temperature') }, entities: { 'sensor.a': { area_id: 'kitchen' }, 'sensor.b': { area_id: 'den' } }, devices: {} }),
+          };
+        })()""")
+        plain = {"type": "custom:area-summary-card", "name": "Welcome"}
+        check("the sample uses the area with the most sensors, three of them, temperature first", stubs["best"] == {"type": "custom:area-summary-card", "area": "kitchen", "sensors": [{"entity": "sensor.k_temp", "icon": "auto"}, {"entity": "sensor.k_temp2", "icon": "auto"}, {"entity": "sensor.k_hum", "icon": "auto"}]}, stubs["best"])
+        check("the sample falls back to a plain headline without areas or hass", stubs["none"] == plain and stubs["nohass"] == plain, stubs)
+        check("an entity is in the area of its device when it has none of its own", stubs["viaDevice"].get("area") == "den", stubs["viaDevice"])
+        check("a tie picks the first area by id", stubs["tie"]["area"] == "den", stubs["tie"])
         reg = page.evaluate("(() => { const c = window.customCards.find(c => c.type === 'area-summary-card'); return [!!c, c && c.preview, customElements.get('area-summary-card').getStubConfig()]; })()")
-        check("the card is in the picker with a live preview and a sample that renders", reg[0] is True and reg[1] is True and reg[2] == {"type": "custom:area-summary-card", "name": "Welcome"}, reg)
+        check("the card is in the picker with a live preview and a sample that renders", reg[0] is True and reg[1] is True and reg[2]["type"] == "custom:area-summary-card", reg)
 
         browser.close()
     server.shutdown()
