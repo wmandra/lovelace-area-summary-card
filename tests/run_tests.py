@@ -977,18 +977,21 @@ def run():
           const S = (dc) => ({ state: '5', attributes: { device_class: dc } });
           const G = customElements.get('area-summary-card').getStubConfig;
           const areas = { kitchen: { area_id: 'kitchen' }, den: { area_id: 'den' } };
+          const areasPic = { kitchen: { area_id: 'kitchen' }, den: { area_id: 'den', picture: '/api/image/serve/x/512x512' } };
           const states = {
             'sensor.k_temp': S('temperature'), 'sensor.k_hum': S('humidity'), 'sensor.k_lux': S('illuminance'), 'sensor.k_temp2': S('temperature'),
             'sensor.d_temp': S('temperature'), 'sensor.d_dev': S('humidity'), 'sensor.nope': S('temperature'), 'sensor.pw': S('power'), 'sensor.noarea': S('temperature'),
-            'light.k': S(undefined),
+            'light.k': S(undefined), 'binary_sensor.k_occ2': S('occupancy'), 'binary_sensor.k_occ': S('occupancy'), 'binary_sensor.k_door': S('door'), 'binary_sensor.d_occ': S('occupancy'),
           };
           const entities = {
             'sensor.k_temp': { area_id: 'kitchen' }, 'sensor.k_hum': { area_id: 'kitchen' }, 'sensor.k_lux': { device_id: 'dk' }, 'sensor.k_temp2': { area_id: 'kitchen' },
             'sensor.d_temp': { area_id: 'den' }, 'sensor.d_dev': { device_id: 'dd' }, 'sensor.nope': { area_id: 'gone' }, 'sensor.pw': { area_id: 'kitchen' },
+            'binary_sensor.k_occ2': { area_id: 'kitchen' }, 'binary_sensor.k_occ': { device_id: 'dk' }, 'binary_sensor.k_door': { area_id: 'kitchen' }, 'binary_sensor.d_occ': { area_id: 'den' },
           };
           const devices = { dk: { area_id: 'kitchen' }, dd: { area_id: 'den' } };
           return {
             best: G({ areas, states, entities, devices }),
+            withPicture: G({ areas: areasPic, states, entities, devices }),
             none: G({ areas: {}, states, entities, devices }),
             nohass: G(),
             viaDevice: G({ areas, states: { 'sensor.x': S('humidity') }, entities: { 'sensor.x': { device_id: 'dd' } }, devices }),
@@ -996,7 +999,9 @@ def run():
           };
         })()""")
         plain = {"type": "custom:area-summary-card", "name": "Welcome"}
-        check("the sample uses the area with the most sensors, three of them, temperature first", stubs["best"] == {"type": "custom:area-summary-card", "area": "kitchen", "sensors": [{"entity": "sensor.k_temp", "icon": "auto"}, {"entity": "sensor.k_temp2", "icon": "auto"}, {"entity": "sensor.k_hum", "icon": "auto"}]}, stubs["best"])
+        check("the sample uses the area with the most sensors, three of them, temperature first", stubs["best"] == {"type": "custom:area-summary-card", "area": "kitchen", "sensors": [{"entity": "sensor.k_temp", "icon": "auto"}, {"entity": "sensor.k_temp2", "icon": "auto"}, {"entity": "sensor.k_hum", "icon": "auto"}], "occupancy": {"entity": "binary_sensor.k_occ"}}, stubs["best"])
+        check("the area's picture is the background, and an area with a picture is preferred", stubs["withPicture"].get("area") == "den" and stubs["withPicture"].get("show_background") is True and stubs["withPicture"].get("occupancy") == {"entity": "binary_sensor.d_occ"} and "show_background" not in stubs["best"], stubs["withPicture"])
+        check("only an occupancy sensor of the area is used, no other binary sensor", "k_door" not in str(stubs["best"]), stubs["best"])
         check("the sample falls back to a plain headline without areas or hass", stubs["none"] == plain and stubs["nohass"] == plain, stubs)
         check("an entity is in the area of its device when it has none of its own", stubs["viaDevice"].get("area") == "den", stubs["viaDevice"])
         check("a tie picks the first area by id", stubs["tie"]["area"] == "den", stubs["tie"])

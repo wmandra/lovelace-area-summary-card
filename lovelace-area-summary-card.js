@@ -279,29 +279,38 @@ class AreaSummaryCard extends HTMLElement {
     return document.createElement("area-summary-card-editor");
   }
 
-  /* The card picker previews the card with this. It uses the area that has the most temperature, humidity
-     and light level sensors (an entity is in an area through its own area, or else its device's), shows up to
-     three of them, and falls back to a plain headline when there is no such area. */
+  /* The card picker previews the card with this. It picks the area that has a picture (if any has), then the
+     most temperature, humidity and light level sensors (an entity is in an area through its own area, or else
+     its device's), shows up to three of them, the area's occupancy sensor as the glow and the area's picture as
+     the background. It falls back to a plain headline when no area has such a sensor. */
   static getStubConfig(hass) {
     const stub = { type: "custom:area-summary-card", name: "Welcome" };
     const areas = (hass && hass.areas) || {};
     const states = (hass && hass.states) || {};
     const wanted = ["temperature", "humidity", "illuminance"];
     const found = {};
+    const occupancy = {};
     for (const id of Object.keys(states)) {
       const dc = states[id].attributes && states[id].attributes.device_class;
-      if (!id.startsWith("sensor.") || !wanted.includes(dc)) continue;
+      const isSensor = id.startsWith("sensor.") && wanted.includes(dc);
+      const isOcc = id.startsWith("binary_sensor.") && dc === "occupancy";
+      if (!isSensor && !isOcc) continue;
       const reg = hass.entities && hass.entities[id];
       const dev = reg && reg.device_id && hass.devices ? hass.devices[reg.device_id] : null;
       const area = (reg && reg.area_id) || (dev && dev.area_id) || null;
       if (!area || !areas[area]) continue;
-      (found[area] = found[area] || []).push(id);
+      if (isSensor) (found[area] = found[area] || []).push(id);
+      else (occupancy[area] = occupancy[area] || []).push(id);
     }
-    const best = Object.keys(found).sort((a, b) => found[b].length - found[a].length || a.localeCompare(b))[0];
+    const pic = (a) => (areas[a] && areas[a].picture ? 1 : 0);
+    const best = Object.keys(found).sort((a, b) => pic(b) - pic(a) || found[b].length - found[a].length || a.localeCompare(b))[0];
     if (!best) return stub;
     const rank = (id) => wanted.indexOf(states[id].attributes.device_class);
     const sensors = found[best].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b)).slice(0, 3);
-    return { type: "custom:area-summary-card", area: best, sensors: sensors.map((entity) => ({ entity, icon: "auto" })) };
+    const out = { type: "custom:area-summary-card", area: best, sensors: sensors.map((entity) => ({ entity, icon: "auto" })) };
+    if (occupancy[best]) out.occupancy = { entity: occupancy[best].sort()[0] };
+    if (pic(best)) out.show_background = true;
+    return out;
   }
 
   setConfig(config) {

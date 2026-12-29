@@ -224,7 +224,7 @@ MIT
 
 ## Editor
 
-The visual editor has five tabs: Main, Sensors, Heading, Status and Occupancy. The card has a live preview in the card picker: it uses the area with the most temperature, humidity and light level sensors, and shows up to three of them.
+The visual editor has five tabs: Main, Sensors, Heading, Status and Occupancy. The card has a live preview in the card picker: it uses an area that has a picture (if any does) with the most temperature, humidity and light level sensors, shows up to three of them, the area's occupancy sensor as the glow and the area's picture as the background.
 
 - **Main:** the area, then collapsible Content (name, icon), Features (`show_sensors`), Appearance (alignment, vertical alignment, name size, line height, show icon, height, show background, background, background opacity) and Interactions (tap action, disable all tap actions).
 - **Sensors:** each sensor is its own row: an entity picker, a drag handle to reorder, an X to remove and a pencil that opens that sensor's own editor with a back button (entity, icon or the entity's own icon, label, attribute, before and after the value, template, and a collapsible Interactions with the tap action; a code switch shows the sensor as YAML). While the card has an area, the picker that adds a sensor lists only the entities of that area (an entity's own area, or else its device's); to use an entity from elsewhere, such as an outdoor light level, put it in the YAML. The Status tab works the same way. Below the list are collapsible Appearance (sensor size and width) and Interactions (the tap action for all sensors).
