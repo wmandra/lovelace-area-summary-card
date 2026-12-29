@@ -973,6 +973,8 @@ def run():
         check("the editor writes opacity, height and background", ev.get("background_opacity") == 55 and ev.get("height") == "300" and ev.get("background") == "/local/k.jpg", ev)
         lab = js(f"(() => {{ const f = {s10}.querySelector('.mainform'); return ['show_icon','height','show_background','background','background_opacity'].map(n => [f.computeLabel({{name: n}}), f.computeHelper({{name: n}})]); }})()")
         check("the new options have labels and helpers", all(l and h and l != n for (l, h), n in zip(lab, ['show_icon','height','show_background','background','background_opacity'])), lab)
+        reg = page.evaluate("(() => { const c = window.customCards.find(c => c.type === 'area-summary-card'); return [!!c, c && c.preview, customElements.get('area-summary-card').getStubConfig()]; })()")
+        check("the card is in the picker with a live preview and a sample that renders", reg[0] is True and reg[1] is True and reg[2] == {"type": "custom:area-summary-card", "name": "Welcome"}, reg)
 
         browser.close()
     server.shutdown()

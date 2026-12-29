@@ -1891,6 +1891,7 @@ if (!window.customCards.some((c) => c.type === "area-summary-card")) {
     name: "Area Summary Card",
     description: "A large area name or templated headline, with a card or small sensors above it and status lines below.",
     documentationURL: "https://github.com/wmandra/lovelace-area-summary-card",
+    preview: true,
   });
 }
 
