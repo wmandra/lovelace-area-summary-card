@@ -202,9 +202,9 @@ Notes:
 
 ## Styling
 
-CSS variables (card-mod or a theme): `--area-summary-card-text-color`, `--area-summary-card-font-family`, `--area-summary-card-padding` (default `0 16px`), `--area-summary-card-gap`, `--area-summary-card-chip-size`, `--area-summary-card-chip-weight`, `--area-summary-card-chip-gap`, `--area-summary-card-name-size`, `--area-summary-card-name-weight`, `--area-summary-card-name-letter-spacing`, `--area-summary-card-line-height`, `--area-summary-card-status-size`, `--area-summary-card-status-weight`, `--area-summary-card-line-gap`, `--area-summary-card-label-opacity`, `--area-summary-card-icon-color`.
+Every variable is listed, with its default and what it does, in [THEME_VARIABLES.md](THEME_VARIABLES.md). Set them in a theme or with card-mod.
 
-The `name_size`, `status_size` and `line_height` options set the matching variables on the card, so they win over a theme value.
+The `name_size`, `status_size`, `line_height` and `sensor_size` options set the matching variables on the card, so they win over a theme value.
 
 ## Layout
 
@@ -218,9 +218,6 @@ python3 tests/run_tests.py
 
 The tests run in Chromium against `tests/harness.html`, which stubs the Home Assistant pieces the card uses. Set `CHROME_PATH` to use an installed Chrome.
 
-## License
-
-MIT
 
 ## Editor
 
@@ -233,3 +230,7 @@ The visual editor has five tabs: Main, Sensors, Heading, Status and Occupancy. T
 - **Occupancy:** the occupancy sensors (one or several; the picker lists only binary sensors with device class occupancy, in the card's area), and a collapsible Appearance with the glow color, strength, pulse length, edge, size and style.
 
 The Sensors and Heading tabs are always there and both can be set up; `show_sensors` only decides which one is shown, and the other tab says it is not shown right now.
+
+## License
+
+MIT
